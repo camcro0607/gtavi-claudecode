@@ -12,3 +12,5 @@ state.json
 .pipeline.lock
 approved/
 .pytest_cache/
+streams.md
+trends.md

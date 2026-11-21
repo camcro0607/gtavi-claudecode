@@ -23,6 +23,10 @@ DEFAULTS = {
     "llm": {"backend": "ollama", "model": "qwen2.5:7b-instruct", "host": "http://localhost:11434",
             "keep_alive": "0", "timeout": 180},
     "sync": {"dir": ""},  # e.g. "G:\My Drive\clipdesk\review": queued clips + captions are copied here for remote review
+    # posting schedule (schedule.py). Starting points, not proven optimal: tune with real numbers in 07-learn.
+    "posting": {"platforms": [], "slots": ["12:00", "15:00", "18:00", "20:00", "22:00"], "max_per_day": 3,
+                "min_gap_minutes": 150, "stagger_minutes": 60, "lead_minutes": 30, "auto_kit": True,
+                "description": False},
     "cut": {"layout": "react", "title_style": "outline", "captions": "bubble", "timeout": 1200},
 }
 
@@ -44,6 +48,21 @@ def sync_clip(cfg, q):
     except Exception as ex:
         print(f"sync failed: {ex}")
         return None
+
+
+def sync_files(cfg, paths, sub=None):
+    """Copy files to the sync folder (or its sibling <sub> folder, e.g. 'approved'). Never raises."""
+    d = (cfg.get("sync") or {}).get("dir")
+    if not d:
+        return
+    try:
+        import shutil
+        dst = Path(d).parent / sub if sub else Path(d)
+        dst.mkdir(parents=True, exist_ok=True)
+        for p in paths:
+            shutil.copy2(p, dst / Path(p).name)
+    except Exception as ex:
+        print(f"sync failed: {ex}")
 
 
 def root():

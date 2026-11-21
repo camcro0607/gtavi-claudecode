@@ -53,6 +53,7 @@ def cmd_list(a):
 
 
 def cmd_approve(a):
+    cfg = desk.load_config()
     ids = [d["id"] for _, d in items("pending")] if a.all else a.ids
     out = desk.root() / "approved"; out.mkdir(exist_ok=True)
     for cid in ids:
@@ -62,7 +63,14 @@ def cmd_approve(a):
         (out / f"{cid}.caption.txt").write_text(d["caption"], encoding="utf-8")
         d["status"] = "approved"; d["approved_at"] = time.strftime("%Y-%m-%d %H:%M"); save_json(f, d)
         print(f"approved -> {dst}")
+        desk.sync_files(cfg, [dst], sub="approved")
     write_queue_md()
+    if ids and cfg["posting"].get("auto_kit", True):
+        import postkit, schedule
+        postkit.make(ids, cfg)
+        for s in schedule.build(cfg):
+            if s["id"] in ids:
+                print(f"  scheduled {s['id']} on {s['platform']} at {s['at']}")
 
 
 def cmd_reject(a):
@@ -92,6 +100,8 @@ def cmd_posted(a):
                "pillar": "reaction", "format": "react", "hook": d["caption"].splitlines()[0], "credit": d["credit"], "test_name": a.test}
         w.writerow([row.get(c, "") for c in SCORE_HEADER])
     d["status"] = "posted"; save_json(f, d)
+    import schedule
+    schedule.mark_posted(d["id"], a.platform)
     print("logged. Fill the 12/24/72 h numbers in scoreboard.csv with real values only.")
 
 

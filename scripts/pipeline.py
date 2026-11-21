@@ -151,7 +151,7 @@ def cut_gate_queue(job, key, p, entry, cfg):
     if not passed:
         say(f"  {cid}: gate FAIL")
         return None
-    q = {"id": cid, "clip": str(clip), "caption": p["caption"], "credit": entry.get("credit") or "@" + entry["login"],
+    q = {"id": cid, "login": entry["login"], "clip": str(clip), "caption": p["caption"], "credit": entry.get("credit") or "@" + entry["login"],
          "source_url": meta.get("source_url"), "start": meta.get("start"), "end": meta.get("end"), "why": p["why"],
          "campaign": entry.get("campaign"), "status": "pending", "created": time.strftime("%Y-%m-%d %H:%M")}
     desk.write_manifest("06-review", cid, q)
