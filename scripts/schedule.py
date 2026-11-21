@@ -85,11 +85,13 @@ def build(cfg, now=None):
 def write_md(slots, cfg):
     lines = ["# Posting schedule", "", "Post each one yourself at its time. Caption: approved/<id>.post.md. Then log it:",
              "`py scripts/review.py posted <id> --platform <p> --url <post url>`", "",
-             "| when | platform | clip | post kit |", "|---|---|---|---|"]
+             "| when | platform | campaign | clip | post kit |", "|---|---|---|---|---|"]
+    import review
+    camp = {d["id"]: desk.campaign_slug(d.get("campaign")) for _, d in review.items()}
     for s in slots:
         if s.get("posted"):
             continue
-        lines.append(f"| {s['at']} | {s['platform']} | {s['id']}.mp4 | {s['id']}.post.md |")
+        lines.append(f"| {s['at']} | {s['platform']} | {camp.get(s['id'], '')} | {s['id']}.mp4 | {s['id']}.post.md |")
     p = desk.root() / "approved" / "schedule.md"
     p.write_text("\n".join(lines) + "\n", encoding="utf-8")
     desk.sync_files(cfg, [p], sub="approved")

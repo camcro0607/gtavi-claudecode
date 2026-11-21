@@ -101,3 +101,10 @@ def test_manifests_roundtrip_and_lock(tmp_path, monkeypatch):
     assert not (tmp_path / ".pipeline.lock").exists()
     with desk.RunLock():
         pass
+
+
+def test_campaign_slug():
+    import desk
+    assert desk.campaign_slug("Kai Cenat - $10,000 GTA 6 Pool") == "kai-cenat-10-000-gta-6-pool"
+    assert desk.campaign_slug("") == "no-campaign"
+    assert desk.campaign_slug(None) == "no-campaign"

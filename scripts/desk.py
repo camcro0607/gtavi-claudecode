@@ -31,6 +31,12 @@ DEFAULTS = {
 }
 
 
+def campaign_slug(name):
+    """Folder-safe campaign name: 'Kai Cenat - $10K Pool' -> 'kai-cenat-10k-pool'."""
+    s = re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")[:40].strip("-")
+    return s or "no-campaign"
+
+
 def sync_clip(cfg, q):
     """Copy a queued clip and its caption into the sync folder (cloud drive). Never raises: sync must not break the pipeline."""
     d = (cfg.get("sync") or {}).get("dir")
@@ -38,7 +44,7 @@ def sync_clip(cfg, q):
         return None
     try:
         import shutil
-        dst = Path(d); dst.mkdir(parents=True, exist_ok=True)
+        dst = Path(d) / campaign_slug(q.get("campaign")); dst.mkdir(parents=True, exist_ok=True)
         shutil.copy2(q["clip"], dst / f"{q['id']}.mp4")
         (dst / f"{q['id']}.txt").write_text(
             "\n".join([q["caption"], "", f"source: {q.get('source_url')}  {q.get('start')}-{q.get('end')}s",

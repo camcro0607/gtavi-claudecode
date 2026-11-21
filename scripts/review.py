@@ -17,7 +17,7 @@ from common import load_json, save_json
 
 SCORE_HEADER = ["post_id", "date", "time", "platform", "pillar", "format", "hook", "length_sec", "credit", "views_12h", "views_24h",
                 "views_72h", "likes", "reposts_or_shares", "replies_or_comments", "saves_or_bookmarks", "followers_at_read",
-                "test_name", "notes"]
+                "test_name", "notes", "campaign"]
 
 
 def items(status=None):
@@ -63,7 +63,7 @@ def cmd_approve(a):
         (out / f"{cid}.caption.txt").write_text(d["caption"], encoding="utf-8")
         d["status"] = "approved"; d["approved_at"] = time.strftime("%Y-%m-%d %H:%M"); save_json(f, d)
         print(f"approved -> {dst}")
-        desk.sync_files(cfg, [dst], sub="approved")
+        desk.sync_files(cfg, [dst], sub=f"approved/{desk.campaign_slug(d.get('campaign'))}")
     write_queue_md()
     if ids and cfg["posting"].get("auto_kit", True):
         import postkit, schedule
@@ -97,7 +97,7 @@ def cmd_posted(a):
         if new:
             w.writerow(SCORE_HEADER)
         row = {"post_id": a.url or d["id"], "date": time.strftime("%Y-%m-%d"), "time": time.strftime("%H:%M"), "platform": a.platform,
-               "pillar": "reaction", "format": "react", "hook": d["caption"].splitlines()[0], "credit": d["credit"], "test_name": a.test}
+               "pillar": "reaction", "format": "react", "hook": d["caption"].splitlines()[0], "credit": d["credit"], "test_name": a.test, "campaign": d.get("campaign", "")}
         w.writerow([row.get(c, "") for c in SCORE_HEADER])
     d["status"] = "posted"; save_json(f, d)
     import schedule

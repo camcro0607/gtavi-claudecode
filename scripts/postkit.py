@@ -92,7 +92,7 @@ def generate(item, entry, cfg, llm_call=None):
     extra = [t for t in extra if _tag_ok(t) and login.replace("_", "") not in t][:MAX_MOMENT_TAGS]
     own = [t.lower() for t in entry.get("hashtags", [])]
     credit_line = f"Credit: {credit} (twitch.tv/{login})"
-    kit = {"id": item["id"], "clip": item["clip"], "hook": hook, "description": desc, "credit": credit, "platforms": {}}
+    kit = {"id": item["id"], "campaign": item.get("campaign"), "clip": item["clip"], "hook": hook, "description": desc, "credit": credit, "platforms": {}}
     for plat in (cfg["page"].get("platforms") or PLATFORMS):
         lim = PLATFORMS.get(plat)
         if not lim:
@@ -127,7 +127,7 @@ def write_kit(kit, cfg):
     for plat, p in kit["platforms"].items():
         md += [f"## {plat}"] + ([f"**title:** {p['title']}", ""] if p.get("title") else []) + ["```", p["caption"], "```", ""]
     (out / f"{kit['id']}.post.md").write_text("\n".join(md), encoding="utf-8")
-    desk.sync_files(cfg, [out / f"{kit['id']}.post.md"], sub="approved")
+    desk.sync_files(cfg, [out / f"{kit['id']}.post.md"], sub=f"approved/{desk.campaign_slug(kit.get('campaign'))}")
     return out / f"{kit['id']}.post.md"
 
 
