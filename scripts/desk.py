@@ -22,8 +22,28 @@ DEFAULTS = {
     "schedule": {"window": "23:00-07:00", "idle_minutes": 10},
     "llm": {"backend": "ollama", "model": "qwen2.5:7b-instruct", "host": "http://localhost:11434",
             "keep_alive": "0", "timeout": 180},
+    "sync": {"dir": ""},  # e.g. "G:\My Drive\clipdesk\review": queued clips + captions are copied here for remote review
     "cut": {"layout": "react", "title_style": "outline", "captions": "bubble", "timeout": 1200},
 }
+
+
+def sync_clip(cfg, q):
+    """Copy a queued clip and its caption into the sync folder (cloud drive). Never raises: sync must not break the pipeline."""
+    d = (cfg.get("sync") or {}).get("dir")
+    if not d:
+        return None
+    try:
+        import shutil
+        dst = Path(d); dst.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(q["clip"], dst / f"{q['id']}.mp4")
+        (dst / f"{q['id']}.txt").write_text(
+            "\n".join([q["caption"], "", f"source: {q.get('source_url')}  {q.get('start')}-{q.get('end')}s",
+                       f"why: {', '.join(q.get('why') or [])}", ""]),
+            encoding="utf-8")
+        return dst / f"{q['id']}.mp4"
+    except Exception as ex:
+        print(f"sync failed: {ex}")
+        return None
 
 
 def root():

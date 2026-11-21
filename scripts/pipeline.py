@@ -155,7 +155,8 @@ def cut_gate_queue(job, key, p, entry, cfg):
          "source_url": meta.get("source_url"), "start": meta.get("start"), "end": meta.get("end"), "why": p["why"],
          "campaign": entry.get("campaign"), "status": "pending", "created": time.strftime("%Y-%m-%d %H:%M")}
     desk.write_manifest("06-review", cid, q)
-    say(f"  {cid}: queued")
+    synced = desk.sync_clip(cfg, q)
+    say(f"  {cid}: queued" + (" (synced)" if synced else ""))
     return q
 
 
