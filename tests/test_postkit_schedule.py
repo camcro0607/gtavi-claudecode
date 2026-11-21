@@ -68,3 +68,12 @@ def test_kit_drops_swears_and_descriptions_by_default():
     kit = postkit.generate(ITEM, ENTRY, CFG, lambda s, u: {"hook": "She demolished his ass", "description": "made up story", "tags": []})
     assert "ass" not in kit["hook"].split()
     assert kit["description"] == ""
+
+
+def test_kit_paid_label_and_no_negative_hooks():
+    paid = dict(ENTRY, disclosure="#ad")
+    kit = postkit.generate(ITEM, paid, CFG, lambda s, u: {"hook": "CaseOh is the worst driver ever", "tags": []})
+    assert "worst" not in kit["hook"]
+    for plat, p in kit["platforms"].items():
+        assert "#ad" in p["caption"].split("\n")[0]  # label up front, not buried in the hashtags
+    assert "#ad" in kit["platforms"]["shorts"]["title"]

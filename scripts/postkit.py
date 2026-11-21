@@ -36,7 +36,11 @@ Rules:
 - hook: <=70 characters, makes people want to watch ("He did NOT expect the truck to do that"). No quotation marks, no emojis.
 - description: one or two short sentences about what happens. Only facts from the transcript. Never invent quotes, numbers or events.
 - tags: up to 4 extra lowercase hashtags about this moment (e.g. #carchase). No streamer names (code adds the credit).
-- No story spoilers (character deaths, endings, twists). No leaks, piracy, "play early" or GTA Online money."""
+- No story spoilers (character deaths, endings, twists). No leaks, piracy, "play early" or GTA Online money.
+- Never make the streamer look bad: no insults, mocking, body or intelligence jokes about them. Hype them up instead."""
+# campaigns forbid clips that portray the client negatively: conservative word check, the hook falls back to the title
+_NEGATIVE = re.compile(r"\b(fat|dumb|stupid|idiot\w*|loser\w*|cringe\w*|worst|trash|clown\w*|pathetic|ugly|lazy|fail\w*|embarrass\w*|"
+                       r"humiliat\w*|roast\w*|exposed|meltdown|cries|crying)\b", re.I)
 
 
 def _clean(t, n):
@@ -76,8 +80,10 @@ def generate(item, entry, cfg, llm_call=None):
     hook = _clean(ans.get("hook"), 70)
     if hook and _ROUGH.search(hook) and _clean(title, 70) and not _ROUGH.search(title):
         hook = _clean(title, 70)
-    if not hook or banned_in(hook) or _ROUGH.search(hook) or re.search(r"#|http", hook):
-        hook = _clean(title, 70) or f"{name} reacts in GTA 6"
+    bad = lambda t: not t or banned_in(t) or _ROUGH.search(t) or _NEGATIVE.search(t) or re.search(r"#|http", t)
+    if bad(hook):
+        hook = _clean(title, 70) if not bad(_clean(title, 70)) else f"{name} reacts in GTA 6"
+    disclosure = (entry.get("disclosure") or "").strip()  # e.g. "#ad" when the campaign pays (FTC)
     # off by default: a 7B model invents names and events here, and invented facts break a hard rule
     desc = _clean(ans.get("description"), 300) if (cfg.get("posting") or {}).get("description") else ""
     if banned_in(desc) or _ROUGH.search(desc) or re.search(r"http", desc):
@@ -95,18 +101,22 @@ def generate(item, entry, cfg, llm_call=None):
         for t in lim["always"] + own + extra + BASE_TAGS:  # campaign/own tags first, then moment tags, then generic
             if t not in tags and len(tags) < lim["tags"] + len(lim["always"]):
                 tags.append(t)
-        body = [hook] if not lim["title_max"] else []
+        lead = [f"{hook} {disclosure}".strip()] if not lim["title_max"] else ([disclosure] if disclosure else [])
+        body = list(lead)
         if desc:
             body.append(desc)
         body.append(credit_line)
         caption = "\n\n".join(body + [" ".join(tags)])
         if len(caption) > lim["text_max"]:  # X: drop the description first, then trim the hook
-            caption = "\n\n".join(([hook[:120]] if not lim["title_max"] else []) + [credit_line, " ".join(tags)])
+            lead = [f"{hook[:120]} {disclosure}".strip()] if not lim["title_max"] else lead
+            caption = "\n\n".join(lead + [credit_line, " ".join(tags)])
         p = {"caption": caption, "hashtags": tags}
         if lim["title_max"]:
-            p["title"] = _clean(f"{hook} #shorts" if "#shorts" in lim["always"] else hook, lim["title_max"])
+            p["title"] = _clean(" ".join(x for x in (hook, disclosure, "#shorts" if "#shorts" in lim["always"] else "") if x),
+                                lim["title_max"])
         kit["platforms"][plat] = p
     assert all(credit in p["caption"] for p in kit["platforms"].values())  # credit is never optional
+    assert all(disclosure in p["caption"] for p in kit["platforms"].values())  # nor the paid-promotion label
     return kit
 
 
