@@ -294,6 +294,7 @@ def main():
     out = d / "edits"; out.mkdir(exist_ok=True)
     layout, cam, side = a.layout, a.cam, 'right'
     face_expr = None
+    cam_real = None
     if layout in ('react', 'facecam') and cam == 'auto':
         from facecam import find_cam
         r = find_cam(c['source'], s0, e0)
@@ -322,6 +323,7 @@ def main():
                 bw, bh = min(1.0, bx[2] * 2.6), min(1.0, bx[3] * 2.2)
                 bx = [min(max(0.0, cx - bw / 2), 1 - bw), min(max(0.0, cy - bh / 2), 1 - bh), bw, bh]
             cam = ':'.join(f'{v:.4f}' for v in bx)
+            cam_real = list(r['box'])  # un-widened: only the real webcam area is kept out of the game crop
             side = 'left' if r['box'][0] + r['box'][2] / 2 < 0.5 else 'right'
             print(f"facecam: {r.get('mode')} box {cam} ({r.get('summary', '')})")
         else:
@@ -351,7 +353,7 @@ def main():
         from common import ffprobe
         vs = [x for x in ffprobe(c['source'])['streams'] if x.get('codec_type') == 'video'][0]
         src = (int(vs['width']), int(vs['height']))
-        gx = game_offset(c['source'], s0, e0, src, [float(t) for t in cam.split(':')])
+        gx = game_offset(c['source'], s0, e0, src, cam_real or [float(t) for t in cam.split(':')])
     v = video_filter(layout, cam, ass, band=band, cam_side=side, src=src, game_x=gx, face_expr=face_expr)
     mp4 = out / f"clip_{a.pick}.mp4"
     run([tool("ffmpeg"), "-y", "-v", "error", "-ss", f"{s0:.2f}", "-to", f"{e0:.2f}", "-i", c["source"],
