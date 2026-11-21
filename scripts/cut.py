@@ -51,7 +51,62 @@ def wrap(text, width):
     return lines + ([cur] if cur else [])
 
 
-def build_ass(words, s0, e0, hook, cap_y, title=None, caps='word', profanity=False):
+# Caption colour candidates (RGB). The one with the best contrast against the scene behind the captions wins.
+CAP_PALETTE = [("white", (255, 255, 255)), ("yellow", (255, 230, 0)), ("cyan", (0, 229, 255)),
+               ("lime", (120, 255, 60)), ("orange", (255, 150, 0)), ("pink", (255, 105, 180)), ("black", (0, 0, 0))]
+
+
+def _lum(rgb):
+    def f(c):
+        c /= 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (f(c) for c in rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _contrast(a, b):
+    la, lb = sorted((_lum(a), _lum(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def pick_caption_colors(video, s0, e0, y0=0.55, y1=0.85, n=8):
+    """Sample the scene where the captions sit (y0..y1 of the source frame) and pick a text colour.
+    Returns (name, text_rgb, outline_rgb). Scores each candidate by its WORST contrast over the sampled frames
+    (so one bright flash doesn't wash it out) and prefers white/yellow on ties. Dark text gets a white outline."""
+    try:
+        import cv2
+        cap = cv2.VideoCapture(str(video))
+        fps = cap.get(cv2.CAP_PROP_FPS) or 30
+        patches = []
+        for i in range(n):
+            cap.set(cv2.CAP_PROP_POS_FRAMES, int((s0 + (e0 - s0) * (i + 0.5) / n) * fps))
+            ok, fr = cap.read()
+            if ok:
+                h = fr.shape[0]
+                band = fr[int(h * y0):int(h * y1)]
+                b, g, r = band.reshape(-1, 3).mean(0)
+                patches.append((r, g, b))
+        cap.release()
+    except Exception:
+        patches = []
+    if not patches:
+        return "white", (255, 255, 255), (0, 0, 0)
+    best = None
+    for i, (name, rgb) in enumerate(CAP_PALETTE):
+        score = min(_contrast(rgb, p) for p in patches) - i * 0.15  # small bias toward the front of the list
+        if best is None or score > best[0]:
+            best = (score, name, rgb)
+    _, name, rgb = best
+    return name, rgb, ((255, 255, 255) if name == "black" else (0, 0, 0))
+
+
+def _ass_rgb(rgb):
+    return "&H00%02X%02X%02X" % (rgb[2], rgb[1], rgb[0])
+
+
+def build_ass(words, s0, e0, hook, cap_y, title=None, caps='word', profanity=False, colors=None):
+    txt_c, out_c = (colors[1], colors[2]) if colors else ((255, 255, 255), (0, 0, 0))
+    hl_c = "&H0000E5FF" if txt_c != (255, 230, 0) else "&H00FFFFFF"  # highlight: yellow, or white if text is yellow
     hdr = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {W}
@@ -60,11 +115,11 @@ WrapStyle: 0
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Cap,Arial Black,92,&H00FFFFFF,&H0000E5FF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,7,3,5,60,60,0,1
+Style: Cap,Arial Black,92,{_ass_rgb(txt_c)},&H0000E5FF,{_ass_rgb(out_c)},&H64000000,-1,0,0,0,100,100,0,0,1,7,3,5,60,60,0,1
 Style: Hook,Arial Black,68,&H00000000,&H00000000,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,3,18,0,8,70,70,170,1
 Style: TitleBox,Arial Black,66,&H00000000,&H00000000,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,1,0,0,5,40,40,0,1
 Style: TitleOut,Arial Black,80,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,9,2,8,50,50,0,1
-Style: Bubble,Arial,58,&H00000000,&H00000000,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,3,16,0,5,60,60,0,1
+Style: Bubble,Arial Black,72,{_ass_rgb(txt_c)},{_ass_rgb(txt_c)},{_ass_rgb(out_c)},&H80000000,0,0,0,0,100,100,0,0,1,8,3,5,60,60,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -90,7 +145,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             parts = []
             for j, x in enumerate(g):
                 t = esc(x["w"].upper())
-                parts.append("{\\c&H0000E5FF&}" + t + "{\\c&H00FFFFFF&}" if j == k else t)
+                parts.append("{\\c" + hl_c + "&}" + t + "{\\c" + _ass_rgb(txt_c) + "&}" if j == k else t)
             pop = "{\\fscx112\\fscy112\\t(0,90,\\fscx100\\fscy100)}" if k == 0 else ""
             if caps == 'bubble':
                 if k == 0:
@@ -287,7 +342,10 @@ def main():
     ass = out / f"clip_{a.pick}.ass"
     caps = a.captions
     cap_words = words if caps != 'none' else []
-    ass.write_text(build_ass(cap_words, s0, e0, a.hook, cap_y, title=title, caps=caps, profanity=a.allow_profanity), encoding="utf-8")
+    ccol = pick_caption_colors(c["source"], s0, e0) if caps != 'none' else None
+    if ccol:
+        print(f"captions: {ccol[0]} text for this scene")
+    ass.write_text(build_ass(cap_words, s0, e0, a.hook, cap_y, title=title, caps=caps, profanity=a.allow_profanity, colors=ccol), encoding="utf-8")
     src = None; gx = None
     if layout == 'react':
         from common import ffprobe
