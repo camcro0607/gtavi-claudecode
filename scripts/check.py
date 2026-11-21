@@ -44,6 +44,7 @@ def banned_in(text):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("clip"); ap.add_argument("--campaign"); ap.add_argument("--caption", default="")
+    ap.add_argument("--max", type=float, help="max seconds when the campaign file sets none")
     a = ap.parse_args()
     clip = Path(a.clip)
     res = []  # (name, ok, detail)
@@ -56,6 +57,8 @@ def main():
     side = clip.with_suffix(".json")
     meta = load_json(side) if side.exists() else {}
     rules, have_campaign = parse_campaign(a.campaign)
+    if a.max and not (a.campaign and Path(a.campaign).exists() and re.search(r"max_seconds:", Path(a.campaign).read_text(encoding="utf-8", errors="replace"), re.I)):
+        rules["max"] = a.max
     p = ffprobe(clip)
     streams = p.get("streams", [])
     v = next((s for s in streams if s.get("codec_type") == "video"), None)

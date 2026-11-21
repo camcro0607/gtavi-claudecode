@@ -45,6 +45,15 @@ def topic_ok(title, kws):
     return not kws or any(k.lower() in title.lower() for k in kws)
 
 
+def vod_games(url):
+    """Twitch game chapters of a VOD (e.g. 'Grand Theft Auto VI'); streamers rarely put the game in the title."""
+    try:
+        info = ytdlp_json(url, ["--skip-download", "--no-playlist"])
+    except BaseException:
+        return []
+    return [c.get("title") or "" for c in info.get("chapters") or []]
+
+
 def discover(cfg):
     """Return work items [{login, entry, vod_id, url, title, start_min}] for the next chunk of each fresh VOD."""
     st = desk.load_state()
@@ -52,7 +61,9 @@ def discover(cfg):
     items = []
     for entry in cfg["allowlist"]:
         for v in vod_list(entry["login"], lim["vods_per_streamer"]):
-            if not v["url"] or not topic_ok(v["title"], cfg["topic_keywords"]):
+            if not v["url"]:
+                continue
+            if not topic_ok(v["title"], cfg["topic_keywords"]) and not topic_ok(" ".join(vod_games(v["url"])), cfg["topic_keywords"]):
                 continue
             if v["timestamp"] and time.time() - v["timestamp"] > lim["max_age_hours"] * 3600:
                 continue
@@ -75,7 +86,8 @@ def process_source(src, login, cfg, start_min=0, llm_on=True):
         return []
     lim = cfg["limits"]
     # 02 moments
-    args = [src, "--top", lim["moments_top"], "--max-minutes", lim["chunk_minutes"]]
+    args = [src, "--top", lim["moments_top"], "--max-minutes", lim["chunk_minutes"],
+            "--min", lim["clip_min_seconds"], "--max", lim["clip_max_seconds"]]
     if start_min:
         args += ["--start-min", start_min]
     rc, out, err = py("moments.py", *args)
@@ -125,7 +137,7 @@ def cut_gate_queue(job, key, p, entry, cfg):
     # 05 gate
     cap_file = job / "edits" / f"clip_{n}.caption.txt"
     cap_file.write_text(p["caption"], encoding="utf-8")
-    cargs = [clip, "--caption", p["caption"]]
+    cargs = [clip, "--caption", p["caption"], "--max", cfg["limits"]["clip_max_seconds"]]
     rules = entry.get("rules")
     if rules and (desk.root() / rules).exists():
         cargs += ["--campaign", desk.root() / rules]

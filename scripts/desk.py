@@ -15,13 +15,14 @@ STAGES = ["01-discover", "02-moments", "03-pick", "04-cut", "05-gate", "06-revie
 DEFAULTS = {
     "page": {"name": "", "handle": "", "platforms": ["tiktok", "shorts", "reels", "x"]},
     "allowlist": [],  # [{"login","credit","campaign","rules","hashtags":[]}]
-    "topic_keywords": ["gta", "grand theft"],  # VOD title must contain one; [] disables the filter
+    "topic_keywords": ["gta", "grand theft"],  # VOD title or Twitch game chapter must contain one; [] disables the filter
     "limits": {"vods_per_streamer": 2, "chunk_minutes": 60, "max_chunks_per_vod": 6, "max_age_hours": 72,
-               "picks_per_chunk": 3, "queue_max": 25, "moments_top": 8},
+               "picks_per_chunk": 3, "queue_max": 25, "moments_top": 8,
+               "clip_min_seconds": 15, "clip_max_seconds": 90},
     "schedule": {"window": "23:00-07:00", "idle_minutes": 10},
     "llm": {"backend": "ollama", "model": "qwen2.5:7b-instruct", "host": "http://localhost:11434",
             "keep_alive": "0", "timeout": 180},
-    "cut": {"layout": "react", "title_style": "box", "captions": "bubble", "timeout": 1200},
+    "cut": {"layout": "react", "title_style": "outline", "captions": "bubble", "timeout": 1200},
 }
 
 
