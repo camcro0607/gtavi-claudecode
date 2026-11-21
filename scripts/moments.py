@@ -48,10 +48,23 @@ def audio_rms(vid, d):
     return wav, 20 * np.log10(rms)
 
 
+def _add_cuda_dlls():
+    """Make pip-installed nvidia-cublas/cudnn wheels loadable on Windows (faster-whisper GPU)."""
+    try:
+        import nvidia
+        for base in nvidia.__path__:
+            for b in Path(base).glob("*/bin"):
+                os.add_dll_directory(str(b))
+                os.environ["PATH"] = str(b) + os.pathsep + os.environ.get("PATH", "")
+    except Exception:
+        pass
+
+
 def transcribe(wav, d):
     out = d / "transcript.json"
     if out.exists():
         return load_json(out)
+    _add_cuda_dlls()
     from faster_whisper import WhisperModel
     try:
         import ctranslate2

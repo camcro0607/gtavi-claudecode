@@ -6,7 +6,7 @@ loudness normalised to -14 LUFS. Writes jobs/<id>/edits/clip_<n>.mp4 + .json (me
 usage: python cut.py jobs/<id> --pick 1 [--layout fill|blur|facecam|react] [--hook "TEXT"]
                      [--cam auto|x:y:w:h] [--title "TEXT" --title-style box|outline --title-secs 0] [--captions word|bubble|none]
 """
-import argparse, sys
+import argparse, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from common import load_json, run, save_json, tool
@@ -196,10 +196,25 @@ def game_offset(video, s0, e0, src, cam_box):
     return bx
 
 
+_NVENC_OK = None
+
+
+def nvenc_works():
+    """True if ffmpeg can really open h264_nvenc (an old driver fails even though the encoder is listed)."""
+    global _NVENC_OK
+    if _NVENC_OK is None:
+        r = subprocess.run([tool("ffmpeg"), "-v", "error", "-f", "lavfi", "-i", "color=black:s=256x256:d=0.1",
+                            "-c:v", "h264_nvenc", "-f", "null", "-"], capture_output=True)
+        _NVENC_OK = r.returncode == 0
+        if not _NVENC_OK:
+            print("h264_nvenc unavailable (driver too old for this ffmpeg), using libx264")
+    return _NVENC_OK
+
+
 def venc():
     """Video encoder args. CLIP_DESK_ENCODER=h264_nvenc uses the NVIDIA hardware encoder (Turing and newer)."""
     import os
-    if os.environ.get("CLIP_DESK_ENCODER", "").lower() == "h264_nvenc":
+    if os.environ.get("CLIP_DESK_ENCODER", "").lower() == "h264_nvenc" and nvenc_works():
         return ["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "21", "-b:v", "0"]
     return ["-c:v", "libx264", "-preset", "medium", "-crf", "20"]
 

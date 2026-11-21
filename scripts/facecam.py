@@ -29,7 +29,10 @@ def model_path():
     if not MODEL.exists() or MODEL.stat().st_size < 100_000:
         MODEL.parent.mkdir(parents=True, exist_ok=True)
         tmp = MODEL.with_suffix(".part")
-        urllib.request.urlretrieve(MODEL_URL, tmp)
+        try:
+            urllib.request.urlretrieve(MODEL_URL, tmp)
+        except Exception:  # e.g. TLS-inspecting proxy: curl.exe uses the Windows certificate store
+            subprocess.run(["curl", "-fsSL", "-o", str(tmp), MODEL_URL], check=True)
         tmp.replace(MODEL)
     return str(MODEL)
 
