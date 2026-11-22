@@ -90,10 +90,13 @@ def process_source(src, login, cfg, start_min=0, llm_on=True):
             "--min", lim["clip_min_seconds"], "--max", lim["clip_max_seconds"]]
     if start_min:
         args += ["--start-min", start_min]
-    rc, out, err = py("moments.py", *args)
-    job = next((ln.split("job:", 1)[1].strip() for ln in out.splitlines() if ln.startswith("job:")), None)
-    if rc != 0 or not job:
-        say(f"moments failed for {src}: {(err or out)[-300:]}")
+    for attempt in (1, 2):  # GPU whisper sometimes dies natively (no traceback); download + audio are cached, so a retry is cheap
+        rc, out, err = py("moments.py", *args)
+        job = next((ln.split("job:", 1)[1].strip() for ln in out.splitlines() if ln.startswith("job:")), None)
+        if rc == 0 and job:
+            break
+        say(f"moments failed for {src} (exit {rc}, try {attempt}/2): {(err or out)[-300:]}")
+    else:
         return []
     key = Path(job).name
     c = load_json(Path(job) / "candidates.json")
