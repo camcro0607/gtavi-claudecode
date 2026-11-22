@@ -35,7 +35,7 @@ def build_caption(title, entry, login):
     credit = entry.get("credit") or f"@{login}"
     tags = " ".join(entry.get("hashtags", []))
     parts = [title.strip() if title else f"{entry.get('display', login)} reacts in GTA 6",
-             f"Credit: {credit} (twitch.tv/{login})"]
+             f"Credit: {credit} ({entry.get('link') or 'twitch.tv/' + login})"]
     if tags:
         parts.append(tags)
     return "\n\n".join(parts)

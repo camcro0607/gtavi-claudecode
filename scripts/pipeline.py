@@ -30,8 +30,9 @@ def say(msg):
 
 
 # ---------- 01 discover ----------
-def vod_list(login, n):
-    url = f"https://www.twitch.tv/{login}/videos?filter=archives&sort=time"
+def vod_list(login, n, url=None):
+    """Newest videos of a creator. url: the allowlist entry's "videos" page (e.g. a YouTube @channel/videos); default Twitch past broadcasts."""
+    url = url or f"https://www.twitch.tv/{login}/videos?filter=archives&sort=time"
     try:
         info = ytdlp_json(url, ["--flat-playlist", "--playlist-end", str(n)])
     except BaseException as ex:  # common.run() exits on failure
@@ -60,10 +61,11 @@ def discover(cfg):
     lim = cfg["limits"]
     items = []
     for entry in cfg["allowlist"]:
-        for v in vod_list(entry["login"], lim["vods_per_streamer"]):
+        kws = entry["topics"] if "topics" in entry else cfg["topic_keywords"]  # per-creator override; [] = any game
+        for v in vod_list(entry["login"], lim["vods_per_streamer"], entry.get("videos")):
             if not v["url"]:
                 continue
-            if not topic_ok(v["title"], cfg["topic_keywords"]) and not topic_ok(" ".join(vod_games(v["url"])), cfg["topic_keywords"]):
+            if not topic_ok(v["title"], kws) and not topic_ok(" ".join(vod_games(v["url"])), kws):
                 continue
             if v["timestamp"] and time.time() - v["timestamp"] > lim["max_age_hours"] * 3600:
                 continue

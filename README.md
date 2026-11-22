@@ -94,6 +94,8 @@ python scripts/review.py list                                             # your
 python scripts/review.py approve <id>   |   reject <id> --why "..."   |   posted <id> --platform tiktok --url ...
 ```
 
+Allowlist entry fields: `login`, `display`, `credit`, `campaign`, `rules`, `hashtags`, plus optional `disclosure` (`"#ad"` when a campaign pays), `topics` (this creator's game filter, overrides `topic_keywords`; `[]` = any game), `videos` (their video list if not Twitch, e.g. `https://www.youtube.com/@name/videos`) and `link` (where they stream, used in the credit line; default `twitch.tv/<login>`).
+
 Approving a clip also writes its **post kit** (`approved/<id>.post.md`: hook, per-platform caption and hashtags, creator credit added by code) and gives it **posting slots** spread across the day and platforms (`approved/schedule.md`, rules under `posting` in `desk.json`). `python scripts/schedule.py today` shows what to post now. Set `sync.dir` to a cloud-drive folder (e.g. `H:\My Drive\clipdesk\review`) to check clips, kits and the schedule from your phone. You still post by hand.
 
 Overnight on Windows: edit and register `scripts/windows/run_overnight.cmd` with `scripts/windows/install_task.ps1`. It runs inside the window in `schedule.window` (default 23:00-07:00 local time), stops when the window ends, and pauses if you touch the PC (`idle_minutes`). Set `CLIP_DESK_ENCODER=h264_nvenc` to render on the GPU.

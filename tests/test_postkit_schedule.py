@@ -70,6 +70,13 @@ def test_kit_drops_swears_and_descriptions_by_default():
     assert kit["description"] == ""
 
 
+def test_kit_credit_links_where_the_creator_streams():
+    yt = {"login": "42ceo", "display": "42 CEO", "credit": "@42ceo", "link": "youtube.com/@42CEO"}
+    kit = postkit.generate(ITEM, yt, CFG, None)
+    assert all("(youtube.com/@42CEO)" in p["caption"] and "twitch.tv" not in p["caption"] for p in kit["platforms"].values())
+    assert "(twitch.tv/caseoh_)" in postkit.generate(ITEM, ENTRY, CFG, None)["platforms"]["tiktok"]["caption"]
+
+
 def test_kit_paid_label_and_no_negative_hooks():
     paid = dict(ENTRY, disclosure="#ad")
     kit = postkit.generate(ITEM, paid, CFG, lambda s, u: {"hook": "CaseOh is the worst driver ever", "tags": []})

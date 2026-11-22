@@ -91,7 +91,7 @@ def generate(item, entry, cfg, llm_call=None):
     extra = [t.lower() for t in (ans.get("tags") or []) if isinstance(t, str)]
     extra = [t for t in extra if _tag_ok(t) and login.replace("_", "") not in t][:MAX_MOMENT_TAGS]
     own = [t.lower() for t in entry.get("hashtags", [])]
-    credit_line = f"Credit: {credit} (twitch.tv/{login})"
+    credit_line = f"Credit: {credit} ({entry.get('link') or 'twitch.tv/' + login})"  # "link": where the creator streams, if not Twitch
     kit = {"id": item["id"], "campaign": item.get("campaign"), "clip": item["clip"], "hook": hook, "description": desc, "credit": credit, "platforms": {}}
     for plat in (cfg["page"].get("platforms") or PLATFORMS):
         lim = PLATFORMS.get(plat)
