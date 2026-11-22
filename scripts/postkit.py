@@ -7,7 +7,8 @@ usage:
 Ollama writes the hook title and description from the transcript. Code enforces the rest, so a weak model cannot
 break it: the creator credit is always added, hashtags are trimmed to each platform's count, lengths are capped,
 banned terms and invented-sounding claims are rejected (fallback text is used instead).
-Writes approved/<id>.post.json and approved/<id>.post.md (and copies both to the sync folder).
+Writes approved/<id>.post.json, approved/<id>.post.md (all platforms) and one paste-ready file per platform:
+<id>.tiktok.txt, <id>.reels.txt, <id>.x.txt, <id>.shorts.txt (description) + <id>.shorts-title.txt; copied to the sync folder.
 """
 import argparse, json, re, sys
 from pathlib import Path
@@ -127,7 +128,14 @@ def write_kit(kit, cfg):
     for plat, p in kit["platforms"].items():
         md += [f"## {plat}"] + ([f"**title:** {p['title']}", ""] if p.get("title") else []) + ["```", p["caption"], "```", ""]
     (out / f"{kit['id']}.post.md").write_text("\n".join(md), encoding="utf-8")
-    desk.sync_files(cfg, [out / f"{kit['id']}.post.md"], sub=f"approved/{desk.campaign_slug(kit.get('campaign'))}")
+    files = [out / f"{kit['id']}.post.md"]
+    for plat, p in kit["platforms"].items():  # one paste-ready file per field, for Buffer / TikTok Studio
+        files.append(out / f"{kit['id']}.{plat}.txt")
+        files[-1].write_text(p["caption"], encoding="utf-8")
+        if p.get("title"):
+            files.append(out / f"{kit['id']}.{plat}-title.txt")
+            files[-1].write_text(p["title"], encoding="utf-8")
+    desk.sync_files(cfg, files, sub=f"approved/{desk.campaign_slug(kit.get('campaign'))}")
     return out / f"{kit['id']}.post.md"
 
 
