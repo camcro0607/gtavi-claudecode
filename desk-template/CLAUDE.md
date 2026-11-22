@@ -26,3 +26,4 @@ Run everything: `python scripts/pipeline.py run --overnight`. One source: `pytho
 - No leaks, no "play early", no piracy, no GTA Online money or AFK bots, no invented facts, quotes or numbers.
 - No spoilers in titles during launch week. Real numbers only in the scoreboard.
 - Never auto-upload, never log in to a platform for the human.
+- NEVER bot. Organic only: no bought or fake views, likes, follows or comments, no view/engagement bots, no paid boosts or ads ("Promote", Boost), no engagement pods or follow-for-follow, no extra accounts to inflate numbers. Never build, run, suggest or help with any of it. Campaigns ban for it instantly and void all payouts.
