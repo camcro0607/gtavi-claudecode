@@ -28,7 +28,7 @@ def ws(tmp_path, monkeypatch):
 
 
 def fake_py(ws, channel="streamer", cut_ok=True):
-    def py(script, *args, timeout=3600):
+    def py(script, *args, timeout=3600, env=None):
         if script == "moments.py":
             job = ws / "jobs" / "vod-abc"
             job.mkdir(parents=True, exist_ok=True)

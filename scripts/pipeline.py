@@ -9,7 +9,7 @@ usage:
 Stages write a manifest to NN-stage/output/<job>.json and later stages read it, so a crashed or interrupted
 run resumes where it stopped. See CLAUDE.md and each stage's CONTEXT.md.
 """
-import argparse, json, subprocess, sys, time
+import argparse, json, os, subprocess, sys, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -19,9 +19,10 @@ from common import is_url, load_json, save_json, ytdlp_base, ytdlp_json
 SCRIPTS = Path(__file__).parent
 
 
-def py(script, *args, timeout=3600):
+def py(script, *args, timeout=3600, env=None):
     r = subprocess.run([sys.executable, str(SCRIPTS / script), *map(str, args)], text=True, encoding="utf-8",
-                       errors="replace", capture_output=True, timeout=timeout, cwd=str(desk.root()))
+                       errors="replace", capture_output=True, timeout=timeout, cwd=str(desk.root()),
+                       env={**os.environ, **env} if env else None)
     return r.returncode, (r.stdout or ""), (r.stderr or "")
 
 
@@ -92,8 +93,8 @@ def process_source(src, login, cfg, start_min=0, llm_on=True):
             "--min", lim["clip_min_seconds"], "--max", lim["clip_max_seconds"]]
     if start_min:
         args += ["--start-min", start_min]
-    for attempt in (1, 2):  # GPU whisper sometimes dies natively (no traceback); download + audio are cached, so a retry is cheap
-        rc, out, err = py("moments.py", *args)
+    for attempt in (1, 2):  # GPU whisper can die natively (0xC0000409, no traceback); retry on CPU. Download + audio are cached.
+        rc, out, err = py("moments.py", *args, env={"CUDA_VISIBLE_DEVICES": ""} if attempt == 2 else None)
         job = next((ln.split("job:", 1)[1].strip() for ln in out.splitlines() if ln.startswith("job:")), None)
         if rc == 0 and job:
             break
