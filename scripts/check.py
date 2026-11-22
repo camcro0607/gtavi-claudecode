@@ -71,7 +71,7 @@ def main():
     add("fps about 30", 29 <= f <= 31, f"{f:.2f}")
     add("has audio", au is not None)
     add(f"duration {rules['min']:g}-{rules['max']:g}s" + ("" if have_campaign else " (default)"),
-        rules["min"] <= dur <= rules["max"], f"{dur:.1f}s")
+        rules["min"] <= dur <= rules["max"] + 0.1, f"{dur:.2f}s")  # +0.1: the encoder rounds up to the last frame/audio packet
     hook = meta.get("hook", "")
     hits = banned_in(hook + " " + a.caption)
     add("no banned terms in caption/hook", not hits, ", ".join(hits))

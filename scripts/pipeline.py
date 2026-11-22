@@ -151,7 +151,7 @@ def cut_gate_queue(job, key, p, entry, cfg):
         cargs += ["--campaign", desk.root() / rules]
     rc, out, _ = py("check.py", *cargs)
     meta = load_json(clip.with_suffix(".json"))
-    chan_ok = bool(desk.allow_entry(cfg, meta.get("source_channel") or entry["login"]))
+    chan_ok = bool(desk.allow_entry(cfg, meta.get("source_channel") or entry["login"]) or desk.allow_entry(cfg, meta.get("source_handle") or ""))
     credit_ok = (entry.get("credit") or "@" + entry["login"]).lower() in p["caption"].lower()
     passed = rc == 0 and chan_ok and credit_ok
     desk.write_manifest("05-gate", cid, {"clip": str(clip), "passed": passed, "allowlisted": chan_ok, "credit_in_caption": credit_ok,
