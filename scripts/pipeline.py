@@ -106,8 +106,10 @@ def process_source(src, login, cfg, start_min=0, llm_on=True):
     desk.write_manifest("02-moments", key, {"job": job, "source": src, "login": entry["login"], "start_min": start_min,
                                            "candidates": len(c["candidates"]), "signals": c["signals"]})
     # the channel in the metadata must match the allowlist entry (guards against a wrong URL for a login)
-    chan = (c.get("info") or {}).get("channel") or (c.get("info") or {}).get("uploader") or ""
-    if chan and not desk.allow_entry(cfg, chan):
+    info = c.get("info") or {}
+    chan = info.get("channel") or info.get("uploader") or ""
+    # a display name can differ from the handle (YouTube "42 LIVE" is @42ceo); the handle is unique, so either may match
+    if chan and not desk.allow_entry(cfg, chan) and not desk.allow_entry(cfg, info.get("uploader_id") or ""):
         say(f"REFUSED: source channel {chan!r} is not on the allowlist.")
         return []
     # 03 pick
