@@ -1,6 +1,6 @@
 """Desk core: config, creator allowlist, run window, idle check, stage manifests, run lock.
 
-Pure standard library so it can be tested anywhere. Workspace root is CLIP_DESK_HOME (default: current dir).
+Pure standard library so it can be tested anywhere. Workspace root: CLIP_DESK_HOME, else .desk_home in the repo, else the current dir.
 """
 import copy, json, os, re, sys, time
 from datetime import datetime, time as dtime
@@ -72,7 +72,8 @@ def sync_files(cfg, paths, sub=None):
 
 
 def root():
-    return Path(os.environ.get("CLIP_DESK_HOME", Path.cwd()))
+    from common import desk_home
+    return desk_home()
 
 
 def _merge(base, over):

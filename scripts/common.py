@@ -2,7 +2,19 @@
 import hashlib, json, os, re, shutil, subprocess, sys
 from pathlib import Path
 
-ROOT = Path(os.environ.get("CLIP_DESK_HOME", Path.cwd()))
+HOME_FILE = Path(__file__).resolve().parent.parent / ".desk_home"  # written by init_desk.py; one line: the workspace folder
+
+
+def desk_home():
+    """Workspace folder: CLIP_DESK_HOME, else the path in .desk_home next to the repo, else the current folder."""
+    if os.environ.get("CLIP_DESK_HOME"):
+        return Path(os.environ["CLIP_DESK_HOME"])
+    if HOME_FILE.exists() and HOME_FILE.read_text(encoding="utf-8").strip():
+        return Path(HOME_FILE.read_text(encoding="utf-8").strip())
+    return Path.cwd()
+
+
+ROOT = desk_home()
 JOBS = ROOT / "jobs"
 
 

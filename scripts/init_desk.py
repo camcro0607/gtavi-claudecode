@@ -1,7 +1,7 @@
 """Create a clip-desk workspace (ICM stage folders + config) in a new folder.
 
 usage: python init_desk.py <folder>
-Then edit <folder>/config/desk.json (copy of desk.example.json) and set CLIP_DESK_HOME=<folder>.
+Then edit <folder>/config/desk.json (copy of desk.example.json) (it also records the folder in .desk_home).
 """
 import shutil, sys
 from pathlib import Path
@@ -18,8 +18,9 @@ def main():
     shutil.copytree(TEMPLATE, dst, dirs_exist_ok=True)
     shutil.copy2(dst / "config" / "desk.example.json", dst / "config" / "desk.json")
     (dst / "jobs").mkdir(exist_ok=True)
+    (TEMPLATE.parent / ".desk_home").write_text(str(dst), encoding="utf-8")  # scripts find it without CLIP_DESK_HOME
     print(f"workspace created: {dst}\nnext: edit {dst / 'config' / 'desk.json'} (allowlist!), then\n"
-          f"  set CLIP_DESK_HOME={dst}\n  python {TEMPLATE.parent / 'scripts' / 'pipeline.py'} status")
+          f"  python {TEMPLATE.parent / 'scripts' / 'pipeline.py'} status")
 
 
 if __name__ == "__main__":
