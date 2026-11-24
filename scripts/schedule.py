@@ -2,6 +2,8 @@
 
 usage:
   python schedule.py build        give every approved clip a slot per platform (keeps slots already given)
+  python schedule.py build --fresh --from 2026-11-24 [--max-per-day 4]
+                                  re-plan everything not yet posted, starting that day
   python schedule.py list         upcoming posts, soonest first
   python schedule.py today        what to post today
 
@@ -67,15 +69,22 @@ def path():
     return desk.root() / "approved" / "schedule.json"
 
 
-def build(cfg, now=None):
+def build(cfg, now=None, fresh=False, max_per_day=None, min_gap=None, slots=None):
+    """fresh: throw away every slot not yet posted and plan again (e.g. after a missed day)."""
     import review
-    rules = cfg["posting"]
+    rules = dict(cfg["posting"])
+    if max_per_day:
+        rules["max_per_day"] = max_per_day
+    if min_gap is not None:
+        rules["min_gap_minutes"] = min_gap
+    if slots:
+        rules["slots"] = slots
     platforms = rules.get("platforms") or cfg["page"]["platforms"]
     old = load_json(path()) if path().exists() else []
     approved = [d for _, d in review.items() if d.get("status") in ("approved", "posted")]  # posted on one platform, maybe not all
     approved.sort(key=lambda d: d.get("approved_at", ""))  # first approved, first posted
     ids = {d["id"] for d in approved}
-    keep = [s for s in old if s["id"] in ids or s.get("posted")]  # drop slots of clips no longer approved
+    keep = [s for s in old if s.get("posted") or (s["id"] in ids and not fresh)]  # drop slots of clips no longer approved
     slots = plan([d["id"] for d in approved], platforms, rules, existing=keep, now=now)
     save_json(path(), slots)
     write_md(slots, cfg)
@@ -110,9 +119,18 @@ def mark_posted(cid, platform):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["build", "list", "today"])
+    ap.add_argument("--fresh", action="store_true", help="build: re-plan every slot not yet posted")
+    ap.add_argument("--from", dest="start", help="build: first day to use, YYYY-MM-DD (default: now)")
+    ap.add_argument("--max-per-day", type=int, help="build: override posting.max_per_day for this run")
+    ap.add_argument("--min-gap", type=int, help="build: override posting.min_gap_minutes for this run")
+    ap.add_argument("--slots", help="build: override posting.slots for this run, e.g. 10:00,12:00,15:00")
     a = ap.parse_args()
     cfg = desk.load_config()
-    slots = build(cfg) if a.cmd == "build" else (load_json(path()) if path().exists() else [])
+    now = dt.datetime.combine(dt.date.fromisoformat(a.start), dt.time()) if a.start else None
+    if now and now < dt.datetime.now():
+        now = None  # never plan in the past
+    slots = build(cfg, now=now, fresh=a.fresh, max_per_day=a.max_per_day, min_gap=a.min_gap,
+                                         slots=a.slots.split(",") if a.slots else None) if a.cmd == "build" else (load_json(path()) if path().exists() else [])
     today = dt.date.today().strftime("%Y-%m-%d")
     for s in slots:
         if s.get("posted") or (a.cmd == "today" and not s["at"].startswith(today)):
