@@ -19,3 +19,10 @@
 - Desktop app or local web page in the browser?
 - Where do views / earnings come from (Clip Money dashboard, platform analytics, typed in)?
 - Phone access (read-only from H:/Drive) or PC only?
+
+## Looked at (2026-11-27)
+- **AutoClip** (github.com/zhouxiaoka/autoclip, MIT, v1.6.2): open-source OpusClip-style desktop app. Overlaps the desk
+  (download, Whisper, LLM picks, 9:16, captions, titles). Ideas worth borrowing: auto cover images, vision check for
+  "is gameplay on screen", per-platform publish via Upload-Post (third-party, paid above a free tier; official APIs).
+  Not a business dashboard: no approval queue, campaigns, credit rules or earnings. Analytics (PostHog) and crash
+  reports (Sentry) are on by default. Turn them off if it is ever installed.
