@@ -435,7 +435,9 @@ def has_gameplay(video, start, end, cam_box, info=False):
         fr_.append(best)
     border = float(np.median(fr_)) if fr_ else 0.0
     has_content = content > 12 or motion > 3
-    res = has_content and ((border >= 0.65 and dist > 0.38) or dist > 0.6)
+    # a small borderless cut-out cam (Kai vs Speed layout) over fast-moving game: the outside is busy and clearly differs
+    small_busy = bw * bh < 0.06 and motion > 20 and dist > 0.45
+    res = has_content and ((border >= 0.65 and dist > 0.38) or dist > 0.6 or small_busy)
     return ret(bool(res), {"hist_dist": round(dist, 3), "border": round(border, 2), "content": round(content, 1), "motion": round(motion, 2)})
 
 
