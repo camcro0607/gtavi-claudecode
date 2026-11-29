@@ -95,7 +95,8 @@ def generate(item, entry, cfg, llm_call=None):
         desc = ""
     extra = [t.lower() for t in (ans.get("tags") or []) if isinstance(t, str)]
     extra = [t for t in extra if _tag_ok(t) and login.replace("_", "") not in t][:MAX_MOMENT_TAGS]
-    own = [t.lower() for t in entry.get("hashtags", [])]
+    own = [t.lower() for t in (item["hashtags"] if item.get("hashtags") is not None else entry.get("hashtags", []))]
+    base = [] if item.get("hashtags") is not None else BASE_TAGS  # hand-set tags (e.g. a non-GTA clip): no generic GTA tags
     credit_line = f"Credit: {credit} ({entry.get('link') or 'twitch.tv/' + login})"  # "link": where the creator streams, if not Twitch
     kit = {"id": item["id"], "campaign": item.get("campaign"), "clip": item["clip"], "hook": hook, "description": desc, "credit": credit, "platforms": {}}
     for plat in (cfg["page"].get("platforms") or PLATFORMS):
@@ -103,7 +104,7 @@ def generate(item, entry, cfg, llm_call=None):
         if not lim:
             continue
         tags = []
-        for t in lim["always"] + own + extra + BASE_TAGS:  # campaign/own tags first, then moment tags, then generic
+        for t in lim["always"] + own + extra + base:  # campaign/own tags first, then moment tags, then generic
             if t not in tags and len(tags) < lim["tags"] + len(lim["always"]):
                 tags.append(t)
         lead = [f"{hook} {disclosure}".strip()] if not lim["title_max"] else ([disclosure] if disclosure else [])

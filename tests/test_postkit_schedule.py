@@ -92,3 +92,11 @@ def test_hand_written_title_is_used_and_the_model_is_not_called():
     kit = postkit.generate(item, ENTRY, CFG, lambda s, u: called.append(1) or {"hook": "model hook"})
     assert called == [] and kit["hook"] == "CaseOh Thought He Escaped The Cops 😭"
     assert kit["platforms"]["tiktok"]["caption"].startswith("CaseOh Thought He Escaped The Cops 😭")
+
+
+def test_hand_set_hashtags_replace_the_gta_defaults():
+    item = dict(ITEM, post_title="CaseOh explains the giveaway 😭", hashtags=["#caseoh", "#giveaway"])
+    kit = postkit.generate(item, ENTRY, CFG, None)
+    for p in kit["platforms"].values():
+        assert not any("gta" in t for t in p["hashtags"])
+        assert "#caseoh" in p["hashtags"]

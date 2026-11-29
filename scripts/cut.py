@@ -406,6 +406,8 @@ def main():
             title = ('box', a.title, TOP, a.title_secs)
         else:
             title = ('outline', a.title, TOP + 40, a.title_secs)
+    elif a.title:  # full-frame layouts (IRL / Just Chatting): context line near the top
+        title = ('outline', a.title, 230, a.title_secs)
     ass = out / f"clip_{a.pick}.ass"
     caps = a.captions
     cap_words = words if caps != 'none' else []

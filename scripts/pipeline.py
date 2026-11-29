@@ -11,7 +11,8 @@ usage:
 Hand-pick mode (config "pick": {"mode": "hand"}): stages stop after 02-moments. Read jobs/<job>/candidates.md,
 write jobs/<job>/picks.json, then run `pipeline.py cut <job>`. picks.json:
   {"picks": [{"n": 3, "start": 812.4, "end": 834.0, "peak": 829, "context": "on-screen line, no emoji",
-              "title": "post title, 1-2 emoji ok", "why": "reason"}],
+              "title": "post title, 1-2 emoji ok", "why": "reason",
+              "layout": "fill", "hashtags": ["#kaicenat"]}],   (layout/hashtags optional: IRL clips, no #gta6)
    "rejected": [{"n": 1, "why": "reason"}]}
 start/end/peak are optional (default: the candidate's window and peak).
 
@@ -135,10 +136,12 @@ def hand_picks(job, c, entry):
             say(f"  picks.json: candidate {h.get('n')} does not exist, skipped")
             continue
         post = (h.get("title") or "").strip()
+        ent = dict(entry, hashtags=h["hashtags"]) if h.get("hashtags") is not None else entry  # e.g. no #gta6 on Just Chatting
         out.append({"n": cand["n"], "title": (h.get("context") or "").strip(), "post_title": post,
-                    "caption": pick.build_caption(post, entry, entry["login"]),
+                    "caption": pick.build_caption(post, ent, entry["login"]),
                     "why": [h.get("why") or "hand pick"] + cand["why"],
-                    "start": h.get("start"), "end": h.get("end"), "peak": h.get("peak")})
+                    "start": h.get("start"), "end": h.get("end"), "peak": h.get("peak"),
+                    "layout": h.get("layout"), "hashtags": h.get("hashtags")})
     return out
 
 
@@ -169,7 +172,7 @@ def pick_and_cut(job, key, c, entry, cfg, llm_on=True):
 def cut_gate_queue(job, key, p, entry, cfg):
     cc = cfg["cut"]
     n = p["n"]
-    args = [job, "--pick", n, "--layout", cc["layout"], "--cam", "auto", "--captions", cc["captions"]]
+    args = [job, "--pick", n, "--layout", p.get("layout") or cc["layout"], "--cam", "auto", "--captions", cc["captions"]]
     if p["title"]:
         args += ["--title", p["title"], "--title-style", cc["title_style"]]
     for k in ("start", "end", "peak"):  # hand picks may tighten the window
@@ -205,6 +208,8 @@ def cut_gate_queue(job, key, p, entry, cfg):
          "source_url": meta.get("source_url"), "start": meta.get("start"), "end": meta.get("end"), "why": p["why"],
          "campaign": entry.get("campaign"), "status": "pending", "created": time.strftime("%Y-%m-%d %H:%M"),
          "post_title": p.get("post_title") or "", "context": p.get("title") or ""}
+    if p.get("hashtags") is not None:
+        q["hashtags"] = p["hashtags"]
     desk.write_manifest("06-review", cid, q)
     synced = desk.sync_clip(cfg, q)
     say(f"  {cid}: queued" + (" (synced)" if synced else ""))
