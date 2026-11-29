@@ -178,6 +178,63 @@ def even(n):
     return int(n) // 2 * 2
 
 
+COLD_OPEN = (0.6, 1.6)  # seconds before / after the peak shown first, as a teaser
+COLD_MIN_LEAD = 5.0     # only when the peak is at least this far into the clip (else it is already the opening)
+GAP_MIN = 0.8           # a pause between words longer than this ...
+GAP_KEEP = 0.2          # ... keeps this much on each side; the rest is cut if it is also quiet
+
+
+def plan_segments(words, s0, e0, peak=None, quiet=None, cold_open=True, trim=True):
+    """Source time ranges [(a, b), ...] in play order: optional cold open, then [s0, e0] minus quiet pauses.
+    quiet(a, b) -> True when that stretch of audio is quiet (no game action); None = treat every pause as quiet."""
+    segs = []
+    if cold_open and peak is not None and peak - s0 >= COLD_MIN_LEAD and peak + COLD_OPEN[1] <= e0:
+        segs.append((round(peak - COLD_OPEN[0], 2), round(peak + COLD_OPEN[1], 2)))
+    body, cur = [], s0
+    ws = sorted((w for w in words if s0 <= w["s"] < e0), key=lambda w: w["s"])
+    if trim:
+        for x, y in zip(ws, ws[1:]):
+            g0, g1 = x["e"] + GAP_KEEP, y["s"] - GAP_KEEP
+            if y["s"] - x["e"] > GAP_MIN and g1 > g0 and (quiet is None or quiet(g0, g1)):
+                if g0 > cur:
+                    body.append((cur, g0))
+                cur = g1
+    body.append((cur, e0))
+    segs += [(round(a, 2), round(b, 2)) for a, b in body if b - a > 0.05]
+    return segs
+
+
+def remap_words(words, segs):
+    """Words on the output timeline (a word inside the cold open appears twice)."""
+    out, off = [], 0.0
+    for a, b in segs:
+        for w in words:
+            if a <= w["s"] < b:
+                out.append(dict(w, s=off + w["s"] - a, e=off + min(w["e"], b) - a))
+        off += b - a
+    return out
+
+
+def quiet_fn(wav, margin_db=6.0):
+    """quiet(a, b): mean level of [a, b] is margin_db below the clip's typical level. Needs the job's audio.wav."""
+    import wave, numpy as np
+    try:
+        with wave.open(str(wav)) as w:
+            sr = w.getframerate()
+            x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768
+    except Exception:
+        return None
+    db = lambda a, b: 20 * np.log10(np.sqrt((x[int(a * sr):int(b * sr)] ** 2).mean() + 1e-9))
+    ref = {}
+
+    def quiet(a, b):
+        if "v" not in ref:  # median 1 s level around the clip, computed once
+            c = (a + b) / 2
+            ref["v"] = float(np.median([db(t, t + 1) for t in np.arange(max(0, c - 30), c + 30, 1.0)]))
+        return db(a, b) < ref["v"] - margin_db
+    return quiet
+
+
 def video_filter(layout, cam, ass, band=None, cam_side='right', src=None, game_x=None, face_expr=None):
     """Layout + burned-caption filter graph ending in [vo]. Reused by translate.py."""
     if layout == "fill":
@@ -286,11 +343,18 @@ def main():
     ap.add_argument("--allow-profanity", action="store_true", help="keep swear words in captions (slurs are always masked)")
     ap.add_argument("--cam", default="auto", help="auto (find the webcam) or x:y:w:h fractions")
     ap.add_argument("--start", type=float); ap.add_argument("--end", type=float)
+    ap.add_argument("--no-cold-open", action="store_true", help="don't open with the peak moment")
+    ap.add_argument("--no-trim", action="store_true", help="keep quiet pauses between words")
     a = ap.parse_args()
     d = Path(a.job); c = load_json(d / "candidates.json")
     pick = next(x for x in c["candidates"] if x["n"] == a.pick)
     s0 = a.start if a.start is not None else pick["start"]; e0 = a.end if a.end is not None else pick["end"]
     words = load_json(d / "transcript.json")
+    peak = pick.get("peak") if a.start is None else None
+    segs = plan_segments(words, s0, e0, peak=peak, quiet=quiet_fn(d / "audio.wav") if not a.no_trim else None,
+                         cold_open=not a.no_cold_open, trim=not a.no_trim)
+    total = sum(b - x for x, b in segs)
+    print(f"edit: {len(segs)} segment(s), {e0 - s0:.1f}s -> {total:.1f}s" + (" (cold open)" if segs[0][1] <= segs[-1][0] and len(segs) > 1 and segs[0][0] > s0 else ""))
     out = d / "edits"; out.mkdir(exist_ok=True)
     layout, cam, side = a.layout, a.cam, 'right'
     face_expr = None
@@ -347,7 +411,7 @@ def main():
     ccol = pick_caption_colors(c["source"], s0, e0) if caps != 'none' else None
     if ccol:
         print(f"captions: {ccol[0]} text for this scene")
-    ass.write_text(build_ass(cap_words, s0, e0, a.hook, cap_y, title=title, caps=caps, profanity=a.allow_profanity, colors=ccol), encoding="utf-8")
+    ass.write_text(build_ass(remap_words(cap_words, segs), 0, total, a.hook, cap_y, title=title, caps=caps, profanity=a.allow_profanity, colors=ccol), encoding="utf-8")
     src = None; gx = None
     if layout == 'react':
         from common import ffprobe
@@ -355,13 +419,19 @@ def main():
         src = (int(vs['width']), int(vs['height']))
         gx = game_offset(c['source'], s0, e0, src, cam_real or [float(t) for t in cam.split(':')])
     v = video_filter(layout, cam, ass, band=band, cam_side=side, src=src, game_x=gx, face_expr=face_expr)
+    # cut the segments out of [s0, e0] (input timestamps start at 0 = s0) and join them before the layout
+    parts = "".join(f"[0:v]trim={x - s0:.3f}:{b - s0:.3f},setpts=PTS-STARTPTS[v{i}];"
+                    f"[0:a]atrim={x - s0:.3f}:{b - s0:.3f},asetpts=PTS-STARTPTS[a{i}];" for i, (x, b) in enumerate(segs))
+    joins = "".join(f"[v{i}][a{i}]" for i in range(len(segs)))
+    v = (parts + f"{joins}concat=n={len(segs)}:v=1:a=1[cv][ca];[ca]loudnorm=I=-14:TP=-1.5:LRA=11[ao];"
+         + v.replace("[0:v]", "[cv]", 1))
     mp4 = out / f"clip_{a.pick}.mp4"
     run([tool("ffmpeg"), "-y", "-v", "error", "-ss", f"{s0:.2f}", "-to", f"{e0:.2f}", "-i", c["source"],
-         "-filter_complex", v, "-map", "[vo]", "-map", "0:a?", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11",
+         "-filter_complex", v, "-map", "[vo]", "-map", "[ao]",
          *venc(), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",
          "-ar", "48000", "-movflags", "+faststart", str(mp4)])
     info = c.get("info", {})
-    save_json(out / f"clip_{a.pick}.json", {"file": str(mp4), "start": s0, "end": e0, "layout": layout, "hook": a.hook or a.title, "title": a.title, "cam": cam,
+    save_json(out / f"clip_{a.pick}.json", {"file": str(mp4), "start": s0, "end": e0, "segments": segs, "layout": layout, "hook": a.hook or a.title, "title": a.title, "cam": cam,
                                             "source_url": info.get("webpage_url"), "source_title": info.get("title"),
                                             "source_channel": info.get("channel") or info.get("uploader"),
                                             "source_handle": info.get("uploader_id")})

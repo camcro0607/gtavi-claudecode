@@ -16,6 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import desk, llm
 from check import banned_in
+from pick import LABEL_LEAK
 from common import load_json, save_json
 
 # per-platform limits. Hashtag counts are a starting point; tune with the learning loop.
@@ -34,7 +35,8 @@ _ROUGH = re.compile(r"\b(fuck\w*|shit\w*|bitch\w*|cunt\w*|dick\w*|pussy\w*|ass|a
 SYSTEM = """You write social posts for a GTA 6 reaction-clip page. You get the streamer, the clip's current title and the transcript.
 Return JSON only: {"hook":"...", "description":"...", "tags":["#..."]}
 Rules:
-- hook: <=70 characters, makes people want to watch ("He did NOT expect the truck to do that"). No quotation marks, no emojis.
+- hook: <=70 characters that make a scroller stop: tease the payoff, don't summarise it ("He did NOT expect the truck to do that",
+  "Nobody warned Kai about this car"). A plain label like "Kai calms down a girl" is too weak. No quotation marks, no emojis.
 - description: one or two short sentences about what happens. Only facts from the transcript. Never invent quotes, numbers or events.
 - tags: up to 4 extra lowercase hashtags about this moment (e.g. #carchase). No streamer names (code adds the credit).
 - No story spoilers (character deaths, endings, twists). No leaks, piracy, "play early" or GTA Online money.
@@ -81,7 +83,7 @@ def generate(item, entry, cfg, llm_call=None):
     hook = _clean(ans.get("hook"), 70)
     if hook and _ROUGH.search(hook) and _clean(title, 70) and not _ROUGH.search(title):
         hook = _clean(title, 70)
-    bad = lambda t: not t or banned_in(t) or _ROUGH.search(t) or _NEGATIVE.search(t) or re.search(r"#|http", t)
+    bad = lambda t: not t or banned_in(t) or _ROUGH.search(t) or _NEGATIVE.search(t) or re.search(r"#|http", t) or LABEL_LEAK.search(t)
     if bad(hook):
         hook = _clean(title, 70) if not bad(_clean(title, 70)) else f"{name} reacts in GTA 6"
     disclosure = (entry.get("disclosure") or "").strip()  # e.g. "#ad" when the campaign pays (FTC)

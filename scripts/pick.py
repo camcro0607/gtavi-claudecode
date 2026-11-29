@@ -14,12 +14,17 @@ You get numbered candidates with timestamps, why each scored, and the transcript
 Return JSON only: {"clips":[{"n":<int>,"keep":<bool>,"title":"<=60 chars","flags":[]}]}
 Rules:
 - keep=true only for a clear, self-contained moment: a reaction, surprise, funny or shocking event.
-- title describes what happened, in plain words, <=60 characters, no quotation marks, no emojis, no hashtags.
+- title is the on-screen hook: <=60 characters that make a scroller stop and need to see what happens.
+  Tease the payoff, don't summarise it. Name the streamer or use "he/they". Plain words, no quotation marks, no emojis, no hashtags.
+  Good: "Kai did NOT expect the cops to show up", "42 finds the GTA 6 stadium and loses it", "Nobody warned him about this car".
+  Bad (just labels): "Kai calms down a girl", "Surprised by arena feature", "Funny moment".
+- The "why" field is our internal scoring. Never put its words (hype words, loudness spike, chat spike, score) in a title.
 - Never invent a quote, an opinion or a fact that is not in the transcript line.
 - flags: add "spoiler" for story reveals, "nsfw" for sexual content, "leak" for unreleased or pirated content, "slur" for hate speech.
 - If the transcript line is unclear, keep=false."""
 
 BAD_FLAGS = {"spoiler", "nsfw", "leak", "slur"}
+LABEL_LEAK = re.compile(r"\b(hype words?|loudness|chat spike|most replayed|overall energy|score)\b", re.I)
 
 
 def valid_title(t):
@@ -27,6 +32,8 @@ def valid_title(t):
     if not t or len(t) > 70:
         return False
     if re.search(r"[\"“”]|#|http", t):
+        return False
+    if LABEL_LEAK.search(t):  # the model copied our scoring labels into the title
         return False
     return not banned_in(t)
 
