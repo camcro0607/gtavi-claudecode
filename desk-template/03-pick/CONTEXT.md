@@ -13,6 +13,8 @@
 2. "viewers clipped this" is the strongest signal; then chat spike; loudness alone is weak.
 3. Tighten to 12-40 s: start just before the setup, end right after the payoff. Set `peak` on the payoff second.
 4. GTA must be on screen (react layout), no story spoilers, no leaks, never make the streamer look bad.
+5. **Look at frames before writing the context line.** The transcript alone misleads ("he died" -> it was Kai on a
+   WASTED screen, 2026-11-29). Whose screen is the big one, and what is on it at the peak?
 
 **Writing:**
 - `context`: the on-screen line, one plain sentence that sets up the moment (e.g. "Kai realized all he needed to do
