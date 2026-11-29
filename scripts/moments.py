@@ -195,7 +195,7 @@ def main():
     chatz = smooth(np.clip(z(smooth(chat, 10)), 0, None), 3)
     w_heat = 2.0 if heat.any() else 0
     w_chat = 1.5 if chat.any() else 0
-    w_clips = 2.0 if tw_hits else 0
+    w_clips = 3.0 if tw_hits else 0  # what viewers chose to clip is the best single signal we have
     score = 1.0 * loud + 0.8 * z(hype).clip(0) + w_heat * z(heat).clip(0) + w_chat * chatz + w_clips * z(tw).clip(0)
     # pick non-overlapping windows around peaks
     starts = [x["s"] for x in words]

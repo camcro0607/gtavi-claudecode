@@ -343,6 +343,7 @@ def main():
     ap.add_argument("--allow-profanity", action="store_true", help="keep swear words in captions (slurs are always masked)")
     ap.add_argument("--cam", default="auto", help="auto (find the webcam) or x:y:w:h fractions")
     ap.add_argument("--start", type=float); ap.add_argument("--end", type=float)
+    ap.add_argument("--peak", type=float, help="the payoff second (source time) for the cold open")
     ap.add_argument("--no-cold-open", action="store_true", help="don't open with the peak moment")
     ap.add_argument("--no-trim", action="store_true", help="keep quiet pauses between words")
     a = ap.parse_args()
@@ -350,7 +351,7 @@ def main():
     pick = next(x for x in c["candidates"] if x["n"] == a.pick)
     s0 = a.start if a.start is not None else pick["start"]; e0 = a.end if a.end is not None else pick["end"]
     words = load_json(d / "transcript.json")
-    peak = pick.get("peak") if a.start is None else None
+    peak = a.peak if a.peak is not None else (pick.get("peak") if a.start is None else None)
     segs = plan_segments(words, s0, e0, peak=peak, quiet=quiet_fn(d / "audio.wav") if not a.no_trim else None,
                          cold_open=not a.no_cold_open, trim=not a.no_trim)
     total = sum(b - x for x, b in segs)

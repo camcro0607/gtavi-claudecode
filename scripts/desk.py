@@ -28,6 +28,9 @@ DEFAULTS = {
                 "min_gap_minutes": 150, "stagger_minutes": 60, "lead_minutes": 30, "auto_kit": True,
                 "description": False},
     "cut": {"layout": "react", "title_style": "outline", "captions": "bubble", "timeout": 1200},
+    # who picks moments and writes titles: "ollama" (automatic) or "hand" (stop after 02-moments; a person or
+    # Claude writes jobs/<job>/picks.json, then `pipeline.py cut <job>`). Hand picks become examples for the model later.
+    "pick": {"mode": "ollama"},
 }
 
 

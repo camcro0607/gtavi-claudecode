@@ -84,3 +84,11 @@ def test_kit_paid_label_and_no_negative_hooks():
     for plat, p in kit["platforms"].items():
         assert "#ad" in p["caption"].split("\n")[0]  # label up front, not buried in the hashtags
     assert "#ad" in kit["platforms"]["shorts"]["title"]
+
+
+def test_hand_written_title_is_used_and_the_model_is_not_called():
+    called = []
+    item = dict(ITEM, post_title="CaseOh Thought He Escaped The Cops 😭")
+    kit = postkit.generate(item, ENTRY, CFG, lambda s, u: called.append(1) or {"hook": "model hook"})
+    assert called == [] and kit["hook"] == "CaseOh Thought He Escaped The Cops 😭"
+    assert kit["platforms"]["tiktok"]["caption"].startswith("CaseOh Thought He Escaped The Cops 😭")

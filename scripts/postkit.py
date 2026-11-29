@@ -36,7 +36,7 @@ SYSTEM = """You write social posts for a GTA 6 reaction-clip page. You get the s
 Return JSON only: {"hook":"...", "description":"...", "tags":["#..."]}
 Rules:
 - hook: <=70 characters that make a scroller stop: tease the payoff, don't summarise it ("He did NOT expect the truck to do that",
-  "Nobody warned Kai about this car"). A plain label like "Kai calms down a girl" is too weak. No quotation marks, no emojis.
+  "Nobody warned Kai about this car"). A plain label like "Kai calms down a girl" is too weak. One or two emotion emoji at the end are fine (😭💀). No quotation marks.
 - description: one or two short sentences about what happens. Only facts from the transcript. Never invent quotes, numbers or events.
 - tags: up to 4 extra lowercase hashtags about this moment (e.g. #carchase). No streamer names (code adds the credit).
 - No story spoilers (character deaths, endings, twists). No leaks, piracy, "play early" or GTA Online money.
@@ -76,11 +76,13 @@ def generate(item, entry, cfg, llm_call=None):
     """Return the kit dict. llm_call(system, user) -> dict|None; None = deterministic fallback."""
     title, text = clip_context(item)
     login = entry["login"]
+    if item.get("post_title"):  # hand-written title (pick mode "hand"): use it, no model
+        llm_call, title = None, item["post_title"]
     name = entry.get("display") or login
     credit = entry.get("credit") or f"@{login}"
     ans = llm_call(SYSTEM, f"streamer: {name}\ncurrent title: {title}\ntranscript: {text[:600]}") if llm_call else None
     ans = ans if isinstance(ans, dict) else {}
-    hook = _clean(ans.get("hook"), 70)
+    hook = _clean(ans.get("hook"), 70) or _clean(item.get("post_title"), 70)
     if hook and _ROUGH.search(hook) and _clean(title, 70) and not _ROUGH.search(title):
         hook = _clean(title, 70)
     bad = lambda t: not t or banned_in(t) or _ROUGH.search(t) or _NEGATIVE.search(t) or re.search(r"#|http", t) or LABEL_LEAK.search(t)

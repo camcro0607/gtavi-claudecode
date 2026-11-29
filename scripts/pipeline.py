@@ -5,6 +5,15 @@ usage:
   python pipeline.py source <url-or-file> --login <allowlisted login> [--start-min N]       run one source through every stage
   python pipeline.py live <login> [--minutes 90]                                            record live, then process the spike clips
   python pipeline.py status
+  python pipeline.py picks                                                                  jobs waiting for hand picks
+  python pipeline.py cut <job>                                                              cut/gate/queue a job's picks.json
+
+Hand-pick mode (config "pick": {"mode": "hand"}): stages stop after 02-moments. Read jobs/<job>/candidates.md,
+write jobs/<job>/picks.json, then run `pipeline.py cut <job>`. picks.json:
+  {"picks": [{"n": 3, "start": 812.4, "end": 834.0, "peak": 829, "context": "on-screen line, no emoji",
+              "title": "post title, 1-2 emoji ok", "why": "reason"}],
+   "rejected": [{"n": 1, "why": "reason"}]}
+start/end/peak are optional (default: the candidate's window and peak).
 
 Stages write a manifest to NN-stage/output/<job>.json and later stages read it, so a crashed or interrupted
 run resumes where it stopped. See CLAUDE.md and each stage's CONTEXT.md.
@@ -112,16 +121,46 @@ def process_source(src, login, cfg, start_min=0, llm_on=True):
     if chan and not desk.allow_entry(cfg, chan) and not desk.allow_entry(cfg, info.get("uploader_id") or ""):
         say(f"REFUSED: source channel {chan!r} is not on the allowlist.")
         return []
+    return pick_and_cut(Path(job), key, c, entry, cfg, llm_on)
+
+
+def hand_picks(job, c, entry):
+    """Picks from jobs/<job>/picks.json (written by a person or Claude), in the pipeline's pick format."""
+    js = load_json(job / "picks.json")
+    by_n = {x["n"]: x for x in c["candidates"]}
+    out = []
+    for h in js.get("picks") or []:
+        cand = by_n.get(h.get("n"))
+        if not cand:
+            say(f"  picks.json: candidate {h.get('n')} does not exist, skipped")
+            continue
+        post = (h.get("title") or "").strip()
+        out.append({"n": cand["n"], "title": (h.get("context") or "").strip(), "post_title": post,
+                    "caption": pick.build_caption(post, entry, entry["login"]),
+                    "why": [h.get("why") or "hand pick"] + cand["why"],
+                    "start": h.get("start"), "end": h.get("end"), "peak": h.get("peak")})
+    return out
+
+
+def pick_and_cut(job, key, c, entry, cfg, llm_on=True):
+    lim = cfg["limits"]
     # 03 pick
-    lcfg = cfg["llm"]
-    call = (lambda s, u: llm.chat_json(lcfg, s, u)) if llm_on and lcfg["backend"] == "ollama" and llm.available(lcfg) else None
-    picks, how = pick.select(c["candidates"], entry, entry["login"], cfg, limit=lim["picks_per_chunk"], llm_call=call)
-    desk.write_manifest("03-pick", key, {"job": job, "by": how, "picks": picks})
+    if cfg["pick"]["mode"] == "hand":
+        if not (job / "picks.json").exists():
+            desk.write_manifest("03-pick", key, {"job": str(job), "by": "hand", "waiting": True})
+            say(f"{key}: {len(c['candidates'])} candidates, waiting for hand picks ({job / 'candidates.md'})")
+            return []
+        picks, how = hand_picks(job, c, entry), "hand"
+    else:
+        lcfg = cfg["llm"]
+        call = (lambda s, u: llm.chat_json(lcfg, s, u)) if llm_on and lcfg["backend"] == "ollama" and llm.available(lcfg) else None
+        picks, how = pick.select(c["candidates"], entry, entry["login"], cfg, limit=lim["picks_per_chunk"], llm_call=call)
+    desk.write_manifest("03-pick", key, {"job": str(job), "by": how, "picks": picks})
     say(f"{key}: {len(c['candidates'])} candidates, {len(picks)} picked ({how})")
     # 04 cut + 05 gate + 06 review
     queued = []
     for p in picks:
-        item = cut_gate_queue(Path(job), key, p, entry, cfg)
+        item = cut_gate_queue(job, key, p, entry, cfg)
         if item:
             queued.append(item)
     return queued
@@ -133,6 +172,9 @@ def cut_gate_queue(job, key, p, entry, cfg):
     args = [job, "--pick", n, "--layout", cc["layout"], "--cam", "auto", "--captions", cc["captions"]]
     if p["title"]:
         args += ["--title", p["title"], "--title-style", cc["title_style"]]
+    for k in ("start", "end", "peak"):  # hand picks may tighten the window
+        if p.get(k) is not None:
+            args += [f"--{k}", p[k]]
     rc, out, err = py("cut.py", *args, timeout=cc["timeout"])
     cid = f"{key}-{n}"
     clip = job / "edits" / f"clip_{n}.mp4"
@@ -161,7 +203,8 @@ def cut_gate_queue(job, key, p, entry, cfg):
         return None
     q = {"id": cid, "login": entry["login"], "clip": str(clip), "caption": p["caption"], "credit": entry.get("credit") or "@" + entry["login"],
          "source_url": meta.get("source_url"), "start": meta.get("start"), "end": meta.get("end"), "why": p["why"],
-         "campaign": entry.get("campaign"), "status": "pending", "created": time.strftime("%Y-%m-%d %H:%M")}
+         "campaign": entry.get("campaign"), "status": "pending", "created": time.strftime("%Y-%m-%d %H:%M"),
+         "post_title": p.get("post_title") or "", "context": p.get("title") or ""}
     desk.write_manifest("06-review", cid, q)
     synced = desk.sync_clip(cfg, q)
     say(f"  {cid}: queued" + (" (synced)" if synced else ""))
@@ -222,6 +265,24 @@ def cmd_live(a):
         process_source(str(f), a.login, cfg, llm_on=not a.no_llm)
 
 
+def cmd_picks(a):
+    for f in desk.list_manifests("03-pick"):
+        m = load_json(f)
+        if m.get("waiting") and not (Path(m["job"]) / "picks.json").exists():
+            print(f"{f.stem}: {Path(m['job']) / 'candidates.md'}")
+
+
+def cmd_cut(a):
+    cfg = desk.load_config(a.config)
+    job = Path(a.job) if Path(a.job).is_absolute() else desk.root() / "jobs" / a.job
+    m = load_json(desk.stage_out("02-moments") / f"{job.name}.json")
+    entry = desk.allow_entry(cfg, m["login"])
+    if not entry:
+        sys.exit(f"{m['login']!r} is not on the allowlist")
+    q = pick_and_cut(job, job.name, load_json(job / "candidates.json"), entry, cfg)
+    say(f"{len(q)} clip(s) queued")
+
+
 def cmd_status(a):
     cfg = desk.load_config(a.config)
     ok, why = desk.may_run(cfg)
@@ -244,6 +305,8 @@ def main():
     l = sub.add_parser("live"); l.add_argument("login"); l.add_argument("--minutes", type=float, default=90)
     l.add_argument("--no-llm", action="store_true"); l.set_defaults(f=cmd_live)
     t = sub.add_parser("status"); t.set_defaults(f=cmd_status)
+    sub.add_parser("picks").set_defaults(f=cmd_picks)
+    c = sub.add_parser("cut"); c.add_argument("job"); c.set_defaults(f=cmd_cut)
     a = ap.parse_args()
     a.f(a)
 

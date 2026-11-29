@@ -92,3 +92,25 @@ def test_review_cli_approve_reject_posted(ws, monkeypatch, capsys):
     assert "tiktok" in (ws / "scoreboard.csv").read_text()
     monkeypatch.setattr(sys, "argv", ["review.py", "reject", "vod-abc-1", "--why", "boring"]); review.main()
     assert "boring" in (ws / "07-learn" / "rejections.csv").read_text()
+
+
+def test_hand_pick_mode_waits_then_cuts_the_written_picks(ws, monkeypatch):
+    (ws / "config" / "desk.json").write_text(json.dumps({"pick": {"mode": "hand"}, "allowlist": [
+        {"login": "streamer", "credit": "@streamer", "hashtags": ["#gta6"]}]}))
+    seen = []
+    real = fake_py(ws)
+    monkeypatch.setattr(pipeline, "py", lambda s, *a, **k: (seen.append((s, a)), real(s, *a, **k))[1])
+    cfg = desk.load_config()
+    assert pipeline.process_source("https://twitch.tv/videos/1", "streamer", cfg) == []  # stops after 02-moments
+    assert desk.read_manifest("03-pick", "vod-abc")["waiting"]
+    assert not any(s == "cut.py" for s, _ in seen)
+    job = ws / "jobs" / "vod-abc"
+    (job / "picks.json").write_text(json.dumps({"picks": [
+        {"n": 1, "start": 12, "end": 28, "peak": 25, "context": "He thought he got away", "title": "He was this close 😭", "why": "chase"}],
+        "rejected": [{"n": 2, "why": "no story"}]}), encoding="utf-8")
+    q = pipeline.pick_and_cut(job, "vod-abc", json.loads((job / "candidates.json").read_text()), desk.allow_entry(cfg, "streamer"), cfg)
+    assert [x["id"] for x in q] == ["vod-abc-1"]
+    cut_args = [a for s, a in seen if s == "cut.py"][0]
+    assert ("--start", 12) == cut_args[cut_args.index("--start"):cut_args.index("--start") + 2]
+    assert "--peak" in cut_args and "He thought he got away" in cut_args
+    assert q[0]["post_title"] == "He was this close 😭" and q[0]["caption"].startswith("He was this close 😭")
