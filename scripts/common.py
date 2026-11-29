@@ -2,6 +2,12 @@
 import hashlib, json, os, re, shutil, subprocess, sys
 from pathlib import Path
 
+for _s in (sys.stdout, sys.stderr):  # titles carry emoji; a cp1252 Windows console would crash on print
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 HOME_FILE = Path(__file__).resolve().parent.parent / ".desk_home"  # written by init_desk.py; one line: the workspace folder
 
 
