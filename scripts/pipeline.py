@@ -103,12 +103,12 @@ def process_source(src, login, cfg, start_min=0, llm_on=True):
             "--min", lim["clip_min_seconds"], "--max", lim["clip_max_seconds"]]
     if start_min:
         args += ["--start-min", start_min]
-    for attempt in (1, 2):  # GPU whisper can die natively (0xC0000409, no traceback); retry on CPU. Download + audio are cached.
-        rc, out, err = py("moments.py", *args, env={"CUDA_VISIBLE_DEVICES": ""} if attempt == 2 else None)
+    for attempt in (1, 2, 3):  # whisper can die natively (0xC0000409, no traceback), on GPU and now and then on CPU; retry on CPU. Download + audio are cached.
+        rc, out, err = py("moments.py", *args, env={"CUDA_VISIBLE_DEVICES": ""} if attempt >= 2 else None)
         job = next((ln.split("job:", 1)[1].strip() for ln in out.splitlines() if ln.startswith("job:")), None)
         if rc == 0 and job:
             break
-        say(f"moments failed for {src} (exit {rc}, try {attempt}/2): {(err or out)[-300:]}")
+        say(f"moments failed for {src} (exit {rc}, try {attempt}/3): {(err or out)[-300:]}")
     else:
         return []
     key = Path(job).name
