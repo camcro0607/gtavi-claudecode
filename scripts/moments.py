@@ -1,7 +1,8 @@
 """Find the best clip moments in a video or VOD.
 
 Signals per second: loudness spikes, YouTube "most replayed" heatmap, live-chat spikes
-(YouTube VOD chat replay or a TwitchDownloader chat.json) and hype words in the transcript.
+(YouTube VOD chat replay or a TwitchDownloader chat.json), Twitch clips viewers made during the stream
+(placed by clip creation time, weighted by clip views) and hype words in the transcript.
 Writes jobs/<id>/candidates.md + candidates.json.
 
 usage: python moments.py <url-or-file> [--top 8] [--min 15] [--max 40] [--chat chat.json] [--max-minutes 90] [--start-min 0]
@@ -21,7 +22,8 @@ def fetch(src, d, max_min, start_min=0):
     if is_url(src):
         info = ytdlp_json(src)
         save_json(d / "info.json", {k: info.get(k) for k in ("id", "title", "uploader", "channel", "uploader_id", "webpage_url",
-                                                             "duration", "view_count", "upload_date", "heatmap", "is_live", "was_live")})
+                                                             "duration", "view_count", "upload_date", "heatmap", "is_live", "was_live",
+                                                             "timestamp", "extractor_key")})
         vid = d / "source.mp4"
         if not vid.exists():
             args = ytdlp_base() + ["-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]/b", "--merge-output-format", "mp4",
@@ -111,6 +113,48 @@ def chat_series(d, n, chat_arg, info):
     return c
 
 
+CLIP_LEAD = 25  # a viewer clips just after the moment; spread the clip's weight over the seconds before it was made
+
+
+def twitch_clips(info, d, limit=300):
+    """Top viewer-made clips of the channel (last day, week and month; public list, no login). Cached per job."""
+    cache = d / "twitch_clips.json"
+    if cache.exists():
+        return load_json(cache)
+    login = (info.get("uploader_id") or info.get("channel") or "").lower()
+    out = []
+    if login and "twitch" in (info.get("extractor_key") or "").lower() and info.get("timestamp"):
+        seen = set()
+        for rng in ("24hr", "7d", "30d"):  # Twitch pages each range differently (24hr lists the most); merge them
+            try:
+                js = ytdlp_json(f"https://www.twitch.tv/{login}/clips?filter=clips&range={rng}",
+                                ["--flat-playlist", "--playlist-end", str(limit)])
+            except Exception as ex:  # signal is optional
+                print(f"twitch clips ({rng}) unavailable: {str(ex)[:120]}")
+                continue
+            for e in js.get("entries") or []:
+                if e.get("timestamp") and e.get("url") not in seen:
+                    seen.add(e.get("url"))
+                    out.append({"t": e["timestamp"], "views": e.get("view_count") or 0, "dur": e.get("duration") or 30,
+                                "title": e.get("title"), "url": e.get("url")})
+    save_json(cache, out)
+    return out
+
+
+def clip_series(clips, vod_start, offset, n):
+    """Per-second weight from viewer clips made while this part of the VOD was live."""
+    c = np.zeros(n)
+    hits = 0
+    for k in clips:
+        t = k["t"] - vod_start - offset  # seconds into the downloaded section when the clip was made
+        if 0 <= t < n + CLIP_LEAD:
+            a, b = int(max(0, t - CLIP_LEAD)), int(min(n, t))
+            if b > a:
+                c[a:b] += math.log1p(k["views"])
+                hits += 1
+    return c, hits
+
+
 def z(a):
     a = np.asarray(a, dtype=float)
     if a.std() < 1e-9:
@@ -147,10 +191,12 @@ def main():
     for h in (info.get("heatmap") or []):
         heat[int(h["start_time"]):int(math.ceil(h["end_time"]))] = h["value"]
     chat = chat_series(d, n, a.chat, info)
+    tw, tw_hits = clip_series(twitch_clips(info, d), info.get("timestamp") or 0, a.start_min * 60, n)         if info.get("timestamp") else (np.zeros(n), 0)
     chatz = smooth(np.clip(z(smooth(chat, 10)), 0, None), 3)
     w_heat = 2.0 if heat.any() else 0
     w_chat = 1.5 if chat.any() else 0
-    score = 1.0 * loud + 0.8 * z(hype).clip(0) + w_heat * z(heat).clip(0) + w_chat * chatz
+    w_clips = 2.0 if tw_hits else 0
+    score = 1.0 * loud + 0.8 * z(hype).clip(0) + w_heat * z(heat).clip(0) + w_chat * chatz + w_clips * z(tw).clip(0)
     # pick non-overlapping windows around peaks
     starts = [x["s"] for x in words]
     picks, used = [], np.zeros(n, bool)
@@ -175,6 +221,7 @@ def main():
         if hype[p] > 0: why.append("hype words")
         if heat[p] > 0.5: why.append(f"most replayed {heat[p]:.2f}")
         if w_chat and chatz[p] > 1: why.append("chat spike")
+        if w_clips and z(tw)[p] > 1: why.append("viewers clipped this")
         picks.append({"n": len(picks) + 1, "start": round(s0, 2), "end": round(e0, 2), "peak": int(p),
                       "score": round(float(score[p]), 2), "why": why or ["overall energy"], "text": text[:400]})
     picks.sort(key=lambda x: x["start"])
@@ -182,10 +229,11 @@ def main():
         x["n"] = i
     meta = load_json(d / "info.json")
     save_json(d / "candidates.json", {"source": str(vid), "info": meta, "duration": dur, "candidates": picks,
-                                      "signals": {"heatmap": bool(w_heat), "chat": bool(w_chat), "words": len(words)}})
+                                      "signals": {"heatmap": bool(w_heat), "chat": bool(w_chat), "twitch_clips": tw_hits, "words": len(words)}})
     fmt = lambda t: f"{int(t // 60)}:{int(t % 60):02d}"
     md = [f"# Candidates: {meta.get('title', '')}", f"source: {meta.get('webpage_url', '')}",
-          f"signals: loudness, transcript ({len(words)} words)" + (", most replayed" if w_heat else "") + (", chat" if w_chat else ""), ""]
+          f"signals: loudness, transcript ({len(words)} words)" + (", most replayed" if w_heat else "") + (", chat" if w_chat else "")
+          + (f", {tw_hits} viewer clips" if tw_hits else ""), ""]
     for x in picks:
         md += [f"## {x['n']}. {fmt(x['start'])}-{fmt(x['end'])} ({x['end'] - x['start']:.0f}s) score {x['score']}",
                f"why: {', '.join(x['why'])}", f"> {x['text']}", ""]

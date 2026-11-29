@@ -24,7 +24,7 @@ Rules:
 - If the transcript line is unclear, keep=false."""
 
 BAD_FLAGS = {"spoiler", "nsfw", "leak", "slur"}
-LABEL_LEAK = re.compile(r"\b(hype words?|loudness|chat spike|most replayed|overall energy|score)\b", re.I)
+LABEL_LEAK = re.compile(r"\b(hype words?|loudness|chat spike|most replayed|overall energy|clipped this|score)\b", re.I)
 
 
 def valid_title(t):

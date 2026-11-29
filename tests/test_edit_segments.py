@@ -40,3 +40,12 @@ def test_titles_with_scoring_labels_are_rejected():
     assert not pick.valid_title("Hype words, advice")
     assert not pick.valid_title("Loudness spike in the car")
     assert pick.valid_title("42 finds the GTA 6 stadium and loses it")
+
+
+def test_viewer_clips_weight_the_seconds_before_they_were_made():
+    import moments
+    vod_start = 1_000_000
+    clips = [{"t": vod_start + 3600 + 100, "views": 20000}, {"t": vod_start + 10, "views": 5}]
+    c, hits = moments.clip_series(clips, vod_start, offset=3600, n=600)  # second hour of the VOD, 10 min downloaded
+    assert hits == 1  # the clip from the first minutes is outside this section
+    assert c[90] > 0 and c[100 - moments.CLIP_LEAD] > 0 and c[100] == 0 and c[50] == 0
