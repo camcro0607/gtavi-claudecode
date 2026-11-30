@@ -22,10 +22,53 @@ def run(cmd, check=True, capture=False):
     return r
 
 
+YTDLP_MAX_AGE_DAYS = 30  # YouTube changes often; an older yt-dlp starts failing with 403s or missing formats
+_ytdlp_checked = False
+
+
+def ytdlp_check():
+    """Warn once per run when yt-dlp is stale or YouTube has no JavaScript runtime (formats go missing without one)."""
+    global _ytdlp_checked
+    if _ytdlp_checked:
+        return
+    _ytdlp_checked = True
+    import datetime, importlib.util
+    ver = None
+    try:
+        from yt_dlp.version import __version__ as ver
+    except Exception:
+        r = subprocess.run([tool("yt-dlp"), "--version"], text=True, capture_output=True)
+        ver = r.stdout.strip()
+    m = re.match(r"(\d{4})\.(\d{1,2})\.(\d{1,2})", ver or "")
+    if m:
+        age = (datetime.date.today() - datetime.date(*map(int, m.groups()))).days
+        if age > YTDLP_MAX_AGE_DAYS:
+            print(f"warning: yt-dlp {ver} is {age} days old. Update it: python -m pip install -U \"yt-dlp[default]\"",
+                  file=sys.stderr)
+    if not importlib.util.find_spec("yt_dlp_ejs") and importlib.util.find_spec("yt_dlp"):
+        print("warning: yt-dlp-ejs is missing, YouTube may fail. Install: python -m pip install -U \"yt-dlp[default]\"",
+              file=sys.stderr)
+    if not js_runtime():
+        print("warning: no JavaScript runtime (deno, node or bun) found; YouTube downloads may fail or miss formats. "
+              "Run the setup skill to install deno.", file=sys.stderr)
+
+
+def js_runtime():
+    """yt-dlp needs a JS runtime for full YouTube support and only enables deno by default.
+    Returns extra args: [] for deno (default), ["--js-runtimes", "node"] / bun as fallback, None when there is none."""
+    if shutil.which("deno"):
+        return []
+    for name in ("node", "bun"):
+        if shutil.which(name):
+            return ["--js-runtimes", name]
+    return None
+
+
 def ytdlp_base():
     import importlib.util
+    ytdlp_check()
     exe = [sys.executable, "-m", "yt_dlp"] if importlib.util.find_spec("yt_dlp") else [tool("yt-dlp")]
-    base = exe + ["--no-warnings", "--no-progress"]
+    base = exe + ["--no-warnings", "--no-progress"] + (js_runtime() or [])
     if sys.platform == "win32":
         base += ["--compat-options", "no-certifi"]  # use the Windows certificate store
     return base
@@ -60,3 +103,4 @@ def save_json(path, obj):
 
 def load_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
+

@@ -9,11 +9,14 @@ Do the work yourself. Ask the human only what is listed here.
 
 ## 1. Install tools (no questions)
 
-Check each with `ffmpeg -version`, `yt-dlp --version`, `python -c "import faster_whisper, numpy"`. Install only what is missing:
+Check each with `python --version` (needs 3.11 or newer: yt-dlp dropped 3.10), `ffmpeg -version`, `deno --version`, `python -c "import faster_whisper, numpy, yt_dlp_ejs"`. Install only what is missing:
+
+- Python 3.11+ if older. Windows: `winget install --id Python.Python.3.12 -e`. macOS: `brew install python@3.12`. Linux: the distro's python3.12 package
 
 - ffmpeg. Windows: `winget install --id Gyan.FFmpeg -e --source winget`. macOS: `brew install ffmpeg`. Linux: `sudo apt install -y ffmpeg`
-- Python packages, all systems: `python -m pip install -U -r "${CLAUDE_PLUGIN_ROOT}/requirements.txt"` (faster-whisper, numpy, requests and a fresh yt-dlp; the scripts prefer the pip yt-dlp, because an old yt-dlp gets HTTP 403 from YouTube)
-- Re-run the pip line once a week: YouTube changes often and yt-dlp updates follow.
+- deno (yt-dlp needs a JavaScript runtime for YouTube; without one, downloads fail or miss formats). Windows: `winget install --id DenoLand.Deno -e`. macOS: `brew install deno`. Linux: `curl -fsSL https://deno.land/install.sh | sh`. If node or bun is already installed the scripts use that instead, so skip deno then
+- Python packages, all systems: `python -m pip install -U -r "${CLAUDE_PLUGIN_ROOT}/requirements.txt"` (faster-whisper, numpy, requests and a fresh yt-dlp with yt-dlp-ejs; the scripts prefer the pip yt-dlp, because an old yt-dlp gets HTTP 403 from YouTube)
+- Re-run the pip line once a week: YouTube changes often and yt-dlp updates follow. The scripts print a warning when yt-dlp is more than 30 days old; when you see it, run the pip line before anything else. Old yt-dlp versions also have known security bugs.
 
 If a winget/brew/apt install needs a new terminal for PATH, say so in one line and re-check. Never spend money or add a card.
 
