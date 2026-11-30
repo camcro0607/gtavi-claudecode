@@ -9,7 +9,7 @@ Run:
 
 `python "${CLAUDE_PLUGIN_ROOT}/scripts/moments.py" <url-or-file> --top 8`
 
-It writes `jobs/<id>/candidates.md`. Signals used: transcript with word timestamps (faster-whisper), loudness spikes, the YouTube "most replayed" heatmap and live-chat spikes, when available. A missing signal is skipped, not faked.
+It writes `jobs/<id>/candidates.md`. For a URL it downloads only the audio first, scores it, then downloads just the picked windows in 1080p (`jobs/<id>/src_*.mp4`), so a 90-minute VOD costs a few small files instead of gigabytes. `clip-cutter` downloads any other range it needs on its own. Add `--full` to download the whole video instead. Signals used: transcript with word timestamps (faster-whisper), loudness spikes, the YouTube "most replayed" heatmap and live-chat spikes, when available. A missing signal is skipped, not faked.
 
 Then:
 

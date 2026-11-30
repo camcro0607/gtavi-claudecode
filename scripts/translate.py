@@ -13,7 +13,7 @@ or imitates a real person's or streamer's voice.
 import argparse, asyncio, sys, tempfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-from common import ffprobe, load_json, run, tool
+from common import clip_source, ffprobe, load_json, run, tool
 from cut import CAP_Y, build_ass, video_filter
 
 VOICES = {"es": "es-ES-AlvaroNeural", "pt": "pt-BR-AntonioNeural", "de": "de-DE-ConradNeural",
@@ -133,6 +133,7 @@ def main():
     credit = ""
     words = [w for w in load_json(d / "transcript.json") if s0 <= w["s"] < e0 and w["w"]]
     langs = [x.strip() for x in a.langs.split(",") if x.strip()]
+    source, off = clip_source(d, cands, s0, e0)
     caps = ["# Captions, one clip in several languages\n",
             f"Source: {meta.get('source_title') or ''} ({meta.get('source_channel') or ''})\n",
             "Translations are machine translated. Read each one before posting.\n"]
@@ -146,7 +147,7 @@ def main():
         mp3 = None
         if a.voice and h:
             mp3 = make_voice(lang, h, Path(tempfile.gettempdir()) / f"clip_{a.pick}_{lang}_hook.mp3")
-        render(cands["source"], s0, e0, layout, cam, ass, mp4, mp3)
+        render(source, s0 - off, e0 - off, layout, cam, ass, mp4, mp3)
         caps.append(platform_block(lang, h, credit, meta.get("source_url")))
         print(mp4)
     (out / f"clip_{a.pick}_captions.md").write_text("\n".join(caps), encoding="utf-8")

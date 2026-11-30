@@ -4,37 +4,49 @@ Signals per second: loudness spikes, YouTube "most replayed" heatmap, live-chat 
 (YouTube VOD chat replay or a TwitchDownloader chat.json) and hype words in the transcript.
 Writes jobs/<id>/candidates.md + candidates.json.
 
-usage: python moments.py <url-or-file> [--top 8] [--min 15] [--max 40] [--chat chat.json] [--max-minutes 90]
+For a URL only the audio is downloaded and scored; then just the picked windows (plus a few seconds each side)
+are downloaded in 1080p as jobs/<id>/src_*.mp4. --full downloads the whole video instead (old behaviour).
+
+usage: python moments.py <url-or-file> [--top 8] [--min 15] [--max 40] [--chat chat.json] [--max-minutes 90] [--full]
 """
 import argparse, json, math, re, sys, wave
 from pathlib import Path
 import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
-from common import ffprobe, is_url, job_dir, load_json, run, save_json, tool, ytdlp_base, ytdlp_json
+from common import (VIDEO_FORMAT, download_section, ffprobe, is_url, job_dir, load_json, run, save_json, tool,
+                    ytdlp_base, ytdlp_json)
 
 HYPE = re.compile(r"\b(no way|oh my god|omg|what|wait|bro|let'?s go|holy|insane|crazy|yo+|wtf|dude|look at|nah|run|go go)\b", re.I)
 CHAT_HYPE = re.compile(r"(LMAO|LOL|KEKW|OMEGALUL|W+\b|CLIP|💀|😂|🔥|NO WAY|HOLY)", re.I)
 
 
-def fetch(src, d, max_min):
+def fetch(src, d, max_min, full=False):
+    """Returns (media, info, video): media is the file to score (audio only for URLs unless --full),
+    video is the full local video or None when only the picked windows will be downloaded."""
     info = {}
     if is_url(src):
         info = ytdlp_json(src)
         save_json(d / "info.json", {k: info.get(k) for k in ("id", "title", "uploader", "channel", "uploader_id", "webpage_url",
                                                              "duration", "view_count", "upload_date", "heatmap", "is_live", "was_live")})
-        vid = d / "source.mp4"
-        if not vid.exists():
-            args = ytdlp_base() + ["-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]/b", "--merge-output-format", "mp4",
-                                   "-o", str(vid)]
-            if (info.get("duration") or 0) > max_min * 60:
-                args += ["--download-sections", f"*0-{max_min * 60}"]
-            run(args + [src])
+        long = (info.get("duration") or 0) > max_min * 60
+        cut = ["--download-sections", f"*0-{max_min * 60}"] if long else []
+        if full:
+            vid = d / "source.mp4"
+            if not vid.exists():
+                run(ytdlp_base() + ["-f", VIDEO_FORMAT, "--merge-output-format", "mp4", "-o", str(vid), *cut, src])
+            media = vid
+        else:  # audio only: a fraction of the size; the picked windows are fetched in 1080p afterwards
+            vid = None
+            media = next(d.glob("source_audio.*"), None)
+            if media is None:
+                run(ytdlp_base() + ["-f", "ba[ext=m4a]/ba/b", "-o", str(d / "source_audio.%(ext)s"), *cut, src])
+                media = next(d.glob("source_audio.*"))
         if info.get("was_live") and not (d / "chat.json").exists():  # YouTube chat replay
             run(ytdlp_base() + ["--skip-download", "--write-subs", "--sub-langs", "live_chat", "-o", str(d / "chat"), src], check=False)
     else:
-        vid = Path(src).resolve()
+        vid = media = Path(src).resolve()
         save_json(d / "info.json", {"title": vid.stem, "webpage_url": str(vid)})
-    return vid, info
+    return media, info, vid
 
 
 def audio_rms(vid, d):
@@ -115,11 +127,12 @@ def main():
     ap.add_argument("src"); ap.add_argument("--top", type=int, default=8)
     ap.add_argument("--min", type=float, default=15); ap.add_argument("--max", type=float, default=40)
     ap.add_argument("--chat"); ap.add_argument("--max-minutes", type=int, default=90)
+    ap.add_argument("--full", action="store_true", help="download the whole video, not just the picked windows")
     a = ap.parse_args()
     d = job_dir(a.src)
-    vid, info = fetch(a.src, d, a.max_minutes)
-    dur = float(ffprobe(vid)["format"]["duration"])
-    wav, db = audio_rms(vid, d)
+    media, info, vid = fetch(a.src, d, a.max_minutes, a.full)
+    dur = float(ffprobe(media)["format"]["duration"])
+    wav, db = audio_rms(media, d)
     n = len(db)
     words = transcribe(wav, d)
     # signals
@@ -167,7 +180,15 @@ def main():
     for i, x in enumerate(picks, 1):
         x["n"] = i
     meta = load_json(d / "info.json")
-    save_json(d / "candidates.json", {"source": str(vid), "info": meta, "duration": dur, "candidates": picks,
+    sections = []
+    if vid is None and picks:
+        print(f"downloading {len(picks)} picked window(s) in 1080p...", flush=True)
+        for x in picks:
+            sec = download_section(a.src, d, x["start"], x["end"])
+            sections.append(sec)
+            print(f"  {x['n']}: {Path(sec['file']).name} covers {sec['start']:.1f}-{sec['end']:.1f}s (audio match {sec['align']})")
+    save_json(d / "candidates.json", {"source": str(vid) if vid else None, "info": meta, "duration": dur, "candidates": picks,
+                                      "sections": sections,
                                       "signals": {"heatmap": bool(w_heat), "chat": bool(w_chat), "words": len(words)}})
     fmt = lambda t: f"{int(t // 60)}:{int(t % 60):02d}"
     md = [f"# Candidates: {meta.get('title', '')}", f"source: {meta.get('webpage_url', '')}",

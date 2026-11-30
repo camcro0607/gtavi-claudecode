@@ -53,11 +53,11 @@ No income is promised. Your result depends on speed, picks and hooks, and the sc
 
 | Skill | What you get |
 |---|---|
-| `setup` | Installs ffmpeg, yt-dlp and faster-whisper, asks 4 questions, builds your page folder |
+| `setup` | Installs ffmpeg, yt-dlp, deno and faster-whisper, asks 4 questions, builds your page folder |
 | `campaign-finder` | Live campaigns: rate per 1K views, budget left, rules, link |
 | `trend-radar` | GTA 6 videos from the last 24 h ranked by views per hour |
 | `stream-finder` | Who is streaming GTA 6 right now, ranked by viewers |
-| `moment-finder` | Best 15 to 40 s moments, scored by loudness spikes, hype words, YouTube "most replayed" and chat spikes |
+| `moment-finder` | Best 15 to 40 s moments, scored by loudness spikes, hype words, YouTube "most replayed" and chat spikes. Scores the audio first, then downloads only the picked moments |
 | `live-mode` | Records a live stream and cuts a clip every time chat explodes |
 | `twitch-reaction` | Reaction clips like the viral ones: the streamer's face on top, the game below, a big title on the seam. Finds the top GTA 6 Twitch streams with no account, reads chat and finds the webcam by itself |
 | `clip-cutter` | 1080x1920 clip: word-by-word captions, hook box, -14 LUFS. Fill, blurred background or facecam on top |
@@ -88,6 +88,6 @@ python scripts/check.py jobs/<id>/edits/clip_2.mp4 --campaign campaigns.md
 python scripts/live.py "https://www.youtube.com/watch?v=<live>" --minutes 60
 ```
 
-Windows, macOS or Linux, Python 3.10+. An NVIDIA GPU makes transcription faster; on the CPU a 12-minute video takes about 5 minutes.
+Windows, macOS or Linux, Python 3.11+ and a JavaScript runtime for YouTube (deno; node or bun also work), which `setup` installs. An NVIDIA GPU makes transcription faster; on the CPU a 12-minute video takes about 5 minutes.
 
 MIT license.
